@@ -28,7 +28,23 @@ export interface LanaiStage {
   hidden: LanaiCondition;
   /** +0x49 (MapStage +0x3D): stamina to enter the stage. */
   stamina: number;
+  /**
+   * +0x08 bit 0 (MapStage +0x08): the game asks whether to use a boost before the stage when the party has one (Update
+   * v17408 0x1D8188 → the stage list's record +0x14D, 0x253158: the dialog 0x80000243). The ROM's stages without it
+   * (0x1A0, 14 of 132) are the quiz, the fishing, the coliseums … (some of them have battles: it is not computed).
+   */
+  boost: boolean;
+  /**
+   * +0x4A (MapStage +0x3E): the tries the stage starts with, shown "あと N 回" on the stage list (MessageMenu 0x800003AF,
+   * Update v17408 0x338CDC). The stage list (0x1D7ED4) puts it in the save's field 0x14; each departure takes one
+   * (0x1D7114) and a stage at 0 leaves the list (0x2644F4). LANAI_TRIES_UNLIMITED (0x65) is not shown nor counted (114
+   * of the ROM's 132 rows; 17 have 0: event stages opened by the server, content 99 among them).
+   */
+  tries: number;
 }
+
+/** LanaiStage.tries: no limit, nothing shown. */
+export const LANAI_TRIES_UNLIMITED = 0x65;
 
 export interface LanaiContent {
   index: number;
@@ -66,6 +82,8 @@ export function lanaiContents(s: LanaiSession): LanaiContent[] {
       visible: { kind: row[0x24]!, v1: u32(row, 0x1c), v2: u32(row, 0x20) },
       hidden: { kind: row[0x30]!, v1: u32(row, 0x28), v2: u32(row, 0x2c) },
       stamina: row[0x49]!,
+      boost: (row[0x08]! & 1) === 1,
+      tries: row[0x4a]!,
     };
     out[stage.content]?.stages.push(stage);
   }

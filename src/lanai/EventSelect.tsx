@@ -32,6 +32,7 @@ export function lanaiEventChoices(maps: LanaiMaps, group: number): PlacedChoice[
           mapChara: maps.contentTable('MapChara'),
           events,
           indoor: isIndoor(doc),
+          exitModels: maps.exitModels(info, doc),
         });
         let model: ModelRef | null = null;
         if (look?.model?.type === 'object') {

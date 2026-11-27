@@ -11,14 +11,16 @@ const SLOT_9 = 9 * 4;
 const HOOK = 0x18236c;
 const RESOLVE_EXPORT = 0x2e7e4c;
 
-/** Original Panana exports appended normal maps after the ROM maps. Only mark that suffix
- * when the original row hashes match, so renamed and edited original floors keep their events. */
+/** Mark the normal maps a stage added (the rows whose hash the template's rows do not have), so renamed and edited
+ * original floors keep their events. A ROM row taken out (mapadd.ts removeLanaiMap) moves the rows after it up, so the
+ * rows are told by their hashes, not by their places. */
 export function markAddedLanaiFloors(table: Uint8Array, template: Uint8Array): Uint8Array {
-  if (!template.length || template.length % LANAI_MAP_ROW || template.length >= table.length) return table;
-  for (let row = 0; row < template.length; row += LANAI_MAP_ROW)
-    if (u32(template, row) !== u32(table, row)) return table;
+  if (!template.length || template.length % LANAI_MAP_ROW) return table;
+  const rom = new Set<number>();
+  for (let row = 0; row + LANAI_MAP_ROW <= template.length; row += LANAI_MAP_ROW) rom.add(u32(template, row));
   let marked = table;
-  for (let row = template.length; row + LANAI_MAP_ROW <= table.length; row += LANAI_MAP_ROW) {
+  for (let row = 0; row + LANAI_MAP_ROW <= table.length; row += LANAI_MAP_ROW) {
+    if (rom.has(u32(table, row))) continue;
     if (table[row + LANAI_MAP_NAME_OFFSET] === 0x57 || u32(table, row + SLOT_9) === LANAI_NO_FIELD_START) continue;
     if (marked === table) marked = table.slice();
     w32(marked, row + SLOT_9, LANAI_NO_FIELD_START);

@@ -9,7 +9,10 @@ import { hex8, u32 } from '../util/bytes';
 import { lanaiTileModels } from './mapModels';
 import type { LanaiMapInfo, LanaiMaps } from './maps';
 import {
+  hasIndoorTile,
+  lanaiIndoorTilesets,
   lanaiTilesets,
+  makeLanaiMapIndoor,
   mapDataTileset,
   setLanaiTileset,
   tilesetGaps,
@@ -40,6 +43,7 @@ export function LanaiTilesetField({ maps, info }: { maps: LanaiMaps; info: Lanai
   const s = maps.session;
   const [list, setList] = useState<LanaiTileset[] | null>(null);
   const [open, setOpen] = useState(false);
+  const [indoorList, setIndoorList] = useState<LanaiTileset[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const doc = maps.doc(info);
@@ -85,6 +89,40 @@ export function LanaiTilesetField({ maps, info }: { maps: LanaiMaps; info: Lanai
     }
   };
 
+  const indoorNow = hasIndoorTile(doc);
+  const openIndoor = async (): Promise<void> => {
+    setError('');
+    setBusy(true);
+    try {
+      setIndoorList(await lanaiIndoorTilesets(s));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pickIndoor = async (ts: LanaiTileset): Promise<void> => {
+    setIndoorList(null);
+    setBusy(true);
+    try {
+      await makeLanaiMapIndoor(s, maps, info, ts);
+      setError('');
+      maps.changed();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const indoorEntries: GridEntry[] = (indoorList ?? []).map((ts, k) => ({
+    id: k,
+    name: ts.name,
+    sub: `屋内 ${ts.contents.length} ステージ`,
+    title: `MapParts${ts.name} (${hex8(ts.entry)}) と屋内のテクスチャ・コンテンツ ${ts.contents.slice(0, 8).join(', ')}`,
+    keywords: ts.contents.join(' '),
+    icon: <Photo model={floorPhoto(maps, ts)} className="photo photo-lg" />,
+  }));
+
   const entries: GridEntry[] = (list ?? []).map((ts, k) => ({
     id: k,
     name: ts.name,
@@ -106,7 +144,19 @@ export function LanaiTilesetField({ maps, info }: { maps: LanaiMaps; info: Lanai
           {curTs && <Photo model={floorPhoto(maps, curTs)} className="photo" />}
           {busy ? '読み込み中…' : `タイルセット ${name}`}
         </button>
+        <button
+          disabled={!editable || busy || row < 0 || info.world}
+          onClick={() => void openIndoor()}
+          title="屋内用の MapData (屋内のタイルとテクスチャを持つタイルセット) を作って、このマップに割り当てる"
+        >
+          屋内のマップにする…
+        </button>
       </div>
+      <p className="muted small">
+        {indoorNow
+          ? 'このマップには屋内のタイル (種類 15〜27) があるので、ゲームは屋内として扱います (水面なし、宝箱・階段は屋内のモデル)。'
+          : 'ゲームは、屋内のタイル (種類 15〜27) が 1 つでもあるマップを屋内として扱います (水面なし、宝箱・階段は屋内のモデル)。「屋内のマップにする」のあと、パレットの屋内のタイルを置いてください。'}
+      </p>
       <p className="muted small">
         {row < 0
           ? 'MapData が見つかりません'
@@ -114,6 +164,16 @@ export function LanaiTilesetField({ maps, info }: { maps: LanaiMaps; info: Lanai
         {!editable && ' ROM のステージは写して (コンテンツを複製して追加) から変えられます。'}
       </p>
       {error && <p className="error">{error}</p>}
+      {indoorList && (
+        <GridPicker
+          title="屋内のタイルセットを選ぶ (ROM の屋内マップで使われているもの)"
+          entries={indoorEntries}
+          current={-1}
+          placeholder="名前かコンテンツ番号で絞り込み"
+          onPick={(k: number) => void pickIndoor(indoorList[k]!)}
+          onClose={() => setIndoorList(null)}
+        />
+      )}
       {open && list && (
         <GridPicker
           title="タイルセットを選ぶ"

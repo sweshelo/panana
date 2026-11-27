@@ -103,7 +103,8 @@ import {
   DoorSoundSelect,
   TreasureEditor,
 } from './MapParts';
-import { LanaiNamesDialog, LanaiNewGroupDialog, LanaiNewMapDialog } from './MapEditDialogs';
+import { LanaiNamesDialog, LanaiNewGroupDialog, LanaiNewMapDialog, lanaiRemoveMapQuestion } from './MapEditDialogs';
+import { mapRemoveProblem, removeLanaiMap } from './mapadd';
 import { lanaiMessageSource } from './MessageSource';
 import { useLanaiRevision } from './MonsterEditor';
 import type { LanaiTable } from './table';
@@ -401,6 +402,30 @@ function MapDetail({
           >
             名前・コード…
           </button>
+          {!info.world && (
+            <button
+              disabled={!!mapRemoveProblem(maps, info)}
+              title={mapRemoveProblem(maps, info) || 'このマップをステージから消す'}
+              onClick={() => {
+                if (!confirm(lanaiRemoveMapQuestion(maps, info))) return;
+                try {
+                  removeLanaiMap(maps, info);
+                } catch (e) {
+                  alert((e as Error).message);
+                  return;
+                }
+                goto(
+                  (
+                    maps.maps.find((m) => !m.world && m.dungeon === info.dungeon) ??
+                    maps.maps.find((m) => !m.world) ??
+                    maps.maps[0]!
+                  ).name,
+                );
+              }}
+            >
+              このマップを消す
+            </button>
+          )}
           <MapHeaderControls
             st={st}
             view={view}

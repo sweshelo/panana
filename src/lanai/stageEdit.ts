@@ -4,7 +4,14 @@ import { encodeLanaiMessage, parseLanaiText } from './message';
 import { hex8, u32, w32, equalBytes } from '../util/bytes';
 import { readSarc } from '../layout/sarc';
 import { readBflim, replaceBflimImage } from '../layout/bflim';
-import { CRO_COMMON_HOOKS, croHooks, lanaiContents, type LanaiContent, type LanaiStage } from './contents';
+import {
+  CRO_COMMON_HOOKS,
+  croHooks,
+  LANAI_TRIES_UNLIMITED,
+  lanaiContents,
+  type LanaiContent,
+  type LanaiStage,
+} from './contents';
 import { forgetLanaiMaps, lanaiMaps } from './maps';
 import type { LanaiSession } from './session';
 import type { LanaiTable } from './table';
@@ -46,6 +53,30 @@ async function localStage(s: LanaiSession, c: LanaiContent, stage: LanaiStage) {
   if (rows.length !== 1) throw new Error('対応する MapStage を一意に特定できません');
   return { t, r: rows[0]! };
 }
+/** Writes the tries byte (MapStageIntegration +0x4A / MapStage +0x3E, the byte after the stamina). */
+function setTries(table: LanaiTable, row: number, offset: number, v: number): void {
+  table.setBits(row, offset & ~3, (offset & 3) * 8, 8, v);
+}
+
+/** MapStageIntegration / MapStage +0x08: bit 0 asks for a boost before the stage (LanaiStage.boost). */
+export const LANAI_STAGE_BOOST = 0x08;
+
+/** Turn the boost's question before a stage on or off, in the master's MapStageIntegration and the content's MapStage. */
+export async function setLanaiStageBoost(
+  s: LanaiSession,
+  c: LanaiContent,
+  stage: LanaiStage,
+  on: boolean,
+): Promise<void> {
+  const { t, r } = await localStage(s, c, stage);
+  for (const [table, row] of [
+    [s.need('MapStageIntegration'), stage.row],
+    [t, r],
+  ] as const)
+    table.setBits(row, LANAI_STAGE_BOOST, 0, 1, on ? 1 : 0);
+  s.edited();
+}
+
 export async function editLanaiStage(
   s: LanaiSession,
   c: LanaiContent,
@@ -54,12 +85,22 @@ export async function editLanaiStage(
     order: number;
     stamina: number;
     recommendedLevel?: number;
+    /** The boost's question before the stage (LanaiStage.boost); absent: as it is. */
+    boost?: boolean;
+    /** The tries (LanaiStage.tries: 1〜100, or LANAI_TRIES_UNLIMITED); absent: as it is. */
+    tries?: number;
     thumbnail?: { archive: string; hash: number } | Uint8Array;
     visible: LanaiCondition;
     hidden: LanaiCondition;
   },
 ): Promise<void> {
   const { order, stamina, visible, hidden } = values;
+  if (
+    values.tries !== undefined &&
+    values.tries !== LANAI_TRIES_UNLIMITED &&
+    (!Number.isInteger(values.tries) || values.tries < 1 || values.tries > 100)
+  )
+    throw new Error('挑戦できる回数は 1〜100 か、制限なしにしてください');
   const recommendedLevel = values.recommendedLevel ?? stage.recommendedLevel;
   if (!Number.isInteger(recommendedLevel) || recommendedLevel < 0 || recommendedLevel > 0xffff)
     throw new Error('推奨レベルは 0〜65535 で指定してください');
@@ -100,6 +141,8 @@ export async function editLanaiStage(
     [t, r, 0x3d],
   ] as const) {
     table.setU32(row, 0, order);
+    if (values.tries !== undefined) setTries(table, row, staminaOffset + 1, values.tries);
+    if (values.boost !== undefined) table.setBits(row, LANAI_STAGE_BOOST, 0, 1, values.boost ? 1 : 0);
     table.setBits(row, staminaOffset === 0x49 ? 0x40 : 0x34, 16, 16, recommendedLevel);
     table.setBits(row, staminaOffset & ~3, (staminaOffset & 3) * 8, 8, stamina);
     for (const [c, offset] of [
@@ -185,6 +228,9 @@ async function resetNewStage(
   ] as const) {
     table.setBits(row, levelOffset, 16, 16, 0);
     table.setBits(row, staminaOffset & ~3, (staminaOffset & 3) * 8, 8, 0);
+    setTries(table, row, staminaOffset + 1, LANAI_TRIES_UNLIMITED);
+    // no battle in an empty stage: no boost's question before it (content 99, its template, has it on)
+    table.setBits(row, LANAI_STAGE_BOOST, 0, 1, 0);
     for (const offset of [0x1c, 0x28]) {
       table.setU32(row, offset, 0);
       table.setU32(row, offset + 4, 0);

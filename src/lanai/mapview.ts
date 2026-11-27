@@ -722,6 +722,7 @@ export class LanaiMapView {
       mapChara: maps.contentTable('MapChara'),
       events: maps.eventTable(this.info.dungeon),
       indoor: isIndoor(this.doc),
+      exitModels: maps.exitModels(this.info, this.doc),
     });
   }
 

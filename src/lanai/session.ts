@@ -42,6 +42,7 @@ import {
 } from './stageScript';
 import { CRO_HOOK_START_EVENT, croHooks } from './contents';
 import { fieldStartPatch, hasMarkedLanaiFloors, markAddedLanaiFloors } from './fieldStart';
+import { lanaiExportMapProblems } from './mapedit';
 import { LANAI_MAPDB_ENTRY, LANAI_MAP_TABLE_ENTRY, restoreMissingLanaiSections } from './maps';
 import {
   encodeLanaiMessage,
@@ -896,6 +897,11 @@ export class LanaiSession {
       }
     }
     const files = this.modFiles();
+    const problems = await lanaiExportMapProblems(this, new Set(files.keys()));
+    if (problems.length)
+      throw new Error(
+        `ゲームがクラッシュするマップがあるので書き出せません: ${problems[0]}${problems.length > 1 ? ` (ほか ${problems.length - 1} 件)` : ''}`,
+      );
     await buildStageScripts(this, files);
     for (const [name, b] of await (await PortStore.of('lanai')).archives()) if (!files.has(name)) files.set(name, b);
     return files;

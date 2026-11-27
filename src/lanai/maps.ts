@@ -301,6 +301,13 @@ export function forgetLanaiMaps(session: LanaiSession, first: number): void {
     if (m) for (const k of [...m.keys()]) if (k >= first) m.delete(k);
 }
 
+/** MapResource's models of exits (LanaiMaps.exitModels): MapObject values (a row ID; 0x80000000 = none). */
+export interface LanaiExitModels {
+  wallDoor: number;
+  upStairs: number;
+  downStairs: number;
+}
+
 export function lanaiMaps(session: LanaiSession, content: LanaiContent): Promise<LanaiMaps> {
   const m = loaded.get(session) ?? new Map<number, Promise<LanaiMaps>>();
   loaded.set(session, m);
@@ -397,7 +404,10 @@ export class LanaiMaps {
   /** Reads the map table and the MapGroup rows (again). */
   read(): void {
     const t = this.tableBytes;
-    const rom = this.originalMapRows;
+    // a row is the ROM's by its hash (a ROM row taken out moves the rows after it up: mapadd.ts removeLanaiMap)
+    const original = this.store.table!.original;
+    const rom = new Set<number>();
+    for (let i = 0; i + MAP_ROW <= original.length; i += MAP_ROW) rom.add(u32(original, i));
     this.maps.length = 0;
     this.byHash.clear();
     this.byName.clear();
@@ -415,7 +425,7 @@ export class LanaiMaps {
         encounterLevel: s32(t, i + 0x30),
         floor: s32(t, i + 0x34),
         world: name.startsWith('W'),
-        added: i / MAP_ROW >= rom,
+        added: !rom.has(slots[0]!),
       };
       this.maps.push(info);
       this.byHash.set(info.hash, info);
@@ -859,6 +869,22 @@ export class LanaiMaps {
       textureArchive: res ? res.u32(resource, 0) : 0,
       textureEntry: res ? res.u32(resource, 4) : 0,
     };
+  }
+
+  /**
+   * The exits' models of the map's resource (MapResource row MapData +0x0B; MapObject values, 0x80000000 = none) the
+   * game takes when an exit's EventObject +0x5A is 0: +0x24 the wall door (kind 100, Update v17408 @0x21BC5C〜0x21BC88),
+   * +0x28 / +0x2C the up / down stairs (kinds 5 / 6, FUN_004334F8 @0x43367C / @0x433648). Undefined when the map has
+   * no MapData or resource row.
+   */
+  exitModels(info: LanaiMapInfo, doc: MapDoc): LanaiExitModels | undefined {
+    const md = this.mapData,
+      mr = this.mapResource;
+    const row = this.mapDataRow(info, doc);
+    if (!md || !mr || row < 0) return undefined;
+    const resource = md.row(row)[0x0b]!;
+    if (resource >= mr.rows) return undefined;
+    return { wallDoor: mr.u32(resource, 0x24), upStairs: mr.u32(resource, 0x28), downStairs: mr.u32(resource, 0x2c) };
   }
 
   /** The MapParts<name> table of a tileset (MapPartsType row). */

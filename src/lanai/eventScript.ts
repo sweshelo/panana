@@ -355,6 +355,11 @@ export interface ScriptEvent {
    * IntroCommon::Execute 0x1A05CC compares it with the map it is made with). Absent: every map of the group.
    */
   map?: number;
+  /**
+   * An intro whose party stands at the start point (`on intro(group, stand)`): the screen fades in and the stage's
+   * name is shown, with no walk in through the gate (the shipped stages without a gate: S01Intro).
+   */
+  stand?: true;
   body: ScriptNode[];
   line: number;
   /** The function the event runs; null when its statements are written in place. */
@@ -1484,6 +1489,7 @@ export function parseStageScript(src: string): StageScript {
       const trigger = trig.s as ScriptTrigger;
       // a start may name the map (a floor of the group): on start(group, map)
       let map: number | undefined;
+      let stand = false;
       let group: number, r: number;
       if (triggerHasRow(trigger))
         [group, r] = call(
@@ -1497,6 +1503,18 @@ export function parseStageScript(src: string): StageScript {
         r = 0;
         if (eat(',')) map = u32('マップの ID');
         if (!eat(')')) fail('on start の引数は MapGroup の番号と、階層だけのときのマップの ID です');
+      } else if (trigger === 'intro') {
+        // an intro may stand at the start point: on intro(group, stand)
+        need('(');
+        group = u32('MapGroup の番号');
+        r = 0;
+        if (eat(',')) {
+          const w = next();
+          if (w.t !== 'id' || w.s !== 'stand')
+            fail('on intro の 2 つ目の引数は stand (その場に立って始める) だけです', w);
+          stand = true;
+        }
+        if (!eat(')')) fail('on intro の引数は MapGroup の番号と、その場に立って始めるときの stand です');
       } else [group, r] = [...call(`on ${trigger}`, () => u32('MapGroup の番号')), 0];
       if (triggerHasRow(trigger) && events.some((e) => triggerHasRow(e.trigger) && e.group === group && e.row === r))
         fail(`MapGroup ${group} のイベント ${r} には、もうイベントが割り当てられています`, trig);
@@ -1518,6 +1536,7 @@ export function parseStageScript(src: string): StageScript {
         group,
         row: r,
         ...(map === undefined ? {} : { map }),
+        ...(stand ? { stand: true as const } : {}),
         body: [],
         line: t.line,
         fn: null,
@@ -1578,6 +1597,8 @@ export interface ScriptBinding {
   row: number;
   /** A start of one floor: the map's ID (ScriptEvent.map); absent for the whole group. */
   map?: number;
+  /** An intro at the start point, without the walk in (ScriptEvent.stand). */
+  stand?: boolean;
   /** The function; '' for nothing after the game's part (intro alone: the opening without statements of its own). */
   fn: string;
 }
@@ -1585,7 +1606,7 @@ export const emptyScriptDoc = (): ScriptDoc => ({ vars: [], functions: [], bindi
 export const scriptDocIsEmpty = (d: ScriptDoc): boolean => !d.vars.length && !d.functions.length && !d.bindings.length;
 
 const bindingText = (b: ScriptBinding): string =>
-  `on ${b.trigger}(${triggerHasRow(b.trigger) ? `${b.group}, ${b.row}` : b.map !== undefined ? `${b.group}, ${hexId(b.map)}` : b.group}) ${b.fn || '{}'}`;
+  `on ${b.trigger}(${triggerHasRow(b.trigger) ? `${b.group}, ${b.row}` : b.map !== undefined ? `${b.group}, ${hexId(b.map)}` : b.trigger === 'intro' && b.stand ? `${b.group}, stand` : b.group}) ${b.fn || '{}'}`;
 
 /** The script's text of a document, and the line each function's body begins at. */
 export function scriptDocSource(doc: ScriptDoc): {
@@ -1779,6 +1800,7 @@ export function scriptDocFromSource(src: string): ScriptDoc {
       group: e.group,
       row: e.row,
       ...(e.map === undefined ? {} : { map: e.map }),
+      ...(e.stand ? { stand: true } : {}),
       fn,
     });
   }

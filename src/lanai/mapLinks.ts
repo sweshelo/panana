@@ -101,9 +101,9 @@ export function lanaiDestinationPlace(maps: LanaiMaps, hash: number, point: numb
 
 /**
  * The records of the content's maps that lead to a point of a map (the first action of their EventObject row): exits
- * (section 3) and the ranges that move to another map (section 8, action 0x0D).
+ * (section 3) and the ranges that move to another map (section 8, action 0x0D). Without `point`, to any point of it.
  */
-export function lanaiArrivals(maps: LanaiMaps, hash: number, point: number): LanaiRecordPlace[] {
+export function lanaiArrivals(maps: LanaiMaps, hash: number, point?: number): LanaiRecordPlace[] {
   const out: LanaiRecordPlace[] = [];
   const o = LANAI_EVENT_ACTIONS[0]!;
   for (const m of maps.maps) {
@@ -118,7 +118,7 @@ export function lanaiArrivals(maps: LanaiMaps, hash: number, point: number): Lan
         const type = events.u32(row, o);
         const leads =
           section === 3 ? LANAI_DESTINATION_ACTIONS.includes(type) : u32(r.raw, 0) < 100 && type === RANGE_MOVE_ACTION;
-        if (leads && events.u32(row, o + 4) === hash && events.u32(row, o + 8) === point)
+        if (leads && events.u32(row, o + 4) === hash && (point === undefined || events.u32(row, o + 8) === point))
           out.push({ map: m.name, section, index });
       });
   }

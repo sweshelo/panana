@@ -11,7 +11,7 @@ import { MapEditState, GRID, tileAt, type Issue, type Selection } from '../edito
 import type { AutoProfile } from '../editor/autotile';
 import { LANAI_AUTO } from '../game/autotile';
 import { LANAI_ROT_CODEC, letterIndex, recCellPos, setRecCellPos, type MapDoc, type Rec } from '../game/sections';
-import { f32, hex8, u32, w32, wf32 } from '../util/bytes';
+import { f32, hex8, u16, u32, w32, wf32 } from '../util/bytes';
 import {
   LANAI_ACTION_GOAL_CHEST,
   LANAI_ACTION_NONE,
@@ -40,6 +40,9 @@ import {
   restoreTableRows,
   tableRows,
 } from './maps';
+import { lanaiMaps } from './maps';
+import { lanaiContents } from './contents';
+import type { LanaiSession } from './session';
 import type { LanaiTable } from './table';
 import {
   LANAI_DOOR_FACING,
@@ -65,6 +68,8 @@ import {
   lanaiObjectRef,
   lanaiExitDefaultRow,
   lanaiRecordLook,
+  lanaiWallDoorMissing,
+  LANAI_EO_MODEL,
   type LanaiRecordModel,
 } from './mapObjects';
 import {
@@ -759,7 +764,55 @@ export function lanaiValidate(maps: LanaiMaps, info: LanaiMapInfo, doc: MapDoc):
     base = new Set(lanaiValidateAll(maps, info, maps.originalDoc(info)).map((i) => i.key));
     byMap.set(info.hash, base);
   }
-  return lanaiValidateAll(maps, info, doc).filter((i) => !base.has(i.key));
+  // a crash is reported even when the map was read with it (a content added from a copy has the copy as its original)
+  return lanaiValidateAll(maps, info, doc).filter((i) => !base.has(i.key) || i.key.startsWith(WALL_DOOR_KEY));
+}
+
+const WALL_DOOR_KEY = 'walldoor/';
+
+/**
+ * What the MOD must not be written with (each "stage map: problem"): the wall doors of the maps of the contents whose
+ * archive is in `archives` that would crash the game (lanaiWallDoorIssues).
+ */
+export async function lanaiExportMapProblems(session: LanaiSession, archives: ReadonlySet<string>): Promise<string[]> {
+  const out: string[] = [];
+  for (const c of lanaiContents(session)) {
+    if (!archives.has(c.archive)) continue;
+    const maps = await lanaiMaps(session, c);
+    for (const info of maps.maps)
+      for (const issue of lanaiWallDoorIssues(maps, info, maps.doc(info)))
+        out.push(`${c.stages[0]?.name || `コンテンツ ${c.index}`} ${info.name}: ${issue.msg}`);
+  }
+  return out;
+}
+
+/**
+ * The wall doors (exit kind 100) of a map the game builds no model for (lanaiWallDoorMissing): entering the map crashes
+ * the game, so they are errors.
+ */
+export function lanaiWallDoorIssues(maps: LanaiMaps, info: LanaiMapInfo, doc: MapDoc): Issue[] {
+  const exitModels = maps.exitModels(info, doc);
+  if (!exitModels) return [];
+  const events = maps.eventTable(info.dungeon);
+  const ctx = { mapObject: maps.session.table('MapObject'), mapChara: undefined, events, indoor: false, exitModels };
+  const resource = maps.tileSource(info, doc).resource;
+  const out: Issue[] = [];
+  (doc.recs[3] ?? []).forEach((r, i) => {
+    if (!lanaiWallDoorMissing(r.raw, ctx)) return;
+    const row = lanaiRecEventRow(3, r.raw);
+    const look = events && row && row < events.rows ? u16(events.row(row), LANAI_EO_MODEL) : 0;
+    out.push({
+      level: 'error',
+      msg: `壁の扉 #${i}: モデルがないので、このマップに入るとゲームがクラッシュします (${
+        look
+          ? `イベント ${row} の見た目 (EventObject +0x5A) ${look} にモデルがありません`
+          : `イベント ${row} の見た目 (EventObject +0x5A) が 0 で、このマップの MapResource 行 ${resource} にも壁の扉のモデル (+0x24) がありません`
+      })。見た目のモデルを選ぶか、壁の扉のモデルを持つ MapResource を使う MapData をこのマップに割り当ててください`,
+      target: { type: 'rec', section: 3, index: i },
+      key: `${WALL_DOOR_KEY}${hex8(u32(r.raw, 0))}/${i}`,
+    });
+  });
+  return out;
 }
 
 export function lanaiValidateAll(maps: LanaiMaps, info: LanaiMapInfo, doc: MapDoc): Issue[] {
@@ -777,6 +830,27 @@ export function lanaiValidateAll(maps: LanaiMaps, info: LanaiMapInfo, doc: MapDo
       msg: `屋内のタイル (種類 15〜27) の有無が変わったので、MapData が #${before.mapData} → ${src.mapData} (タイルセット ${before.partsName || before.tileset} → ${src.partsName || src.tileset}) になります。ほかのタイルのモデルも変わります`,
       key: `mapdata/${src.mapData}`,
     });
+
+  // indoor (2026-11-27 analysis): the game takes a map with a tile of kind 15〜27 as indoor and then reads the map's own
+  // MapData, else the group's +0x0C; with neither it reads MapData row 0 (all zero: no tileset)
+  {
+    const g = maps.groups[info.dungeon];
+    const indoor = doc.tiles.some((t) => t.kind >= 15 && t.kind <= 27);
+    const own = info.mapDataId !== 0 && info.mapDataId !== 0x80000000;
+    const groupIndoor = !!g && g.mapDataIndoor !== 0 && g.mapDataIndoor !== 0x80000000;
+    if (indoor && !own && !groupIndoor && !info.world)
+      out.push({
+        level: 'error',
+        msg: `屋内のタイル (種類 15〜27) がありますが、マップにもダンジョン (MapGroup ${info.dungeon} +0x0C) にも屋内用の MapData がないので、ゲームは MapData の行 0 (タイルセットなし) を読みます。「屋内のマップにする」で屋内用の MapData を作ってください`,
+        key: `indoor-nomapdata/${info.dungeon}`,
+      });
+    if (!indoor && own && groupIndoor && info.mapDataId === g!.mapDataIndoor && !info.world)
+      out.push({
+        level: 'warn',
+        msg: '屋内用の MapData を使っていますが、屋内のタイル (種類 15〜27) がないので、ゲームはこのマップを屋外として扱います (水面の判定など)',
+        key: `indoor-notiles/${hex8(info.mapDataId)}`,
+      });
+  }
 
   // tiles: inside the 30 x 30 grid, one per cell, with a model in the tileset (kind 33 is empty on purpose)
   const seen = new Map<string, number>();
@@ -1027,6 +1101,8 @@ export function lanaiValidateAll(maps: LanaiMaps, info: LanaiMapInfo, doc: MapDo
       msg: `このマップは MapGroup の最初のマップですが、最初の地点 ${hex8(group.firstPoint).toUpperCase()} がこのマップの出入口にありません (グループの始まりに使う地点を、この出入口のどれかにしてください)`,
       key: `firstpoint/${hex8(group.firstPoint)}`,
     });
+
+  out.push(...lanaiWallDoorIssues(maps, info, doc));
 
   // section 3: point IDs are what the exits of other maps lead to (EventObject +0x18)
   const ids = new Map<number, number>();

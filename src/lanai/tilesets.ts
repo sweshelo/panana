@@ -7,7 +7,8 @@
 // pointing the MapData row at them. The tile kinds mean the same in every tileset (as RPG3's mapParts); a kind the new
 // tileset has no model for shows nothing (tilesetGaps tells which).
 import { lanaiContents } from './contents';
-import type { LanaiMaps, LanaiPartRef } from './maps';
+import type { LanaiMapInfo, LanaiMaps, LanaiPartRef } from './maps';
+import { addLanaiMapData, setLanaiGroupMapData, setLanaiMapData } from './mapadd';
 import type { LanaiSession } from './session';
 import { LanaiTable } from './table';
 import { equalBytes, u32, w32 } from '../util/bytes';
@@ -31,20 +32,41 @@ export interface LanaiTileset {
 const FLOOR_KINDS = [5, 1];
 const PARTS = 'MapParts';
 
+/** Tile kinds tried for the picture of an indoor tileset: the indoor parts (15〜27; map.md §6.3). */
+const INDOOR_FLOOR_KINDS = Array.from({ length: 13 }, (_, k) => 15 + k);
+
 const catalogs = new WeakMap<LanaiSession, Promise<LanaiTileset[]>>();
+const indoorCatalogs = new WeakMap<LanaiSession, Promise<LanaiTileset[]>>();
 
 /** Every tileset of the ROM's contents (read once per session: it reads every content's tables). */
 export function lanaiTilesets(s: LanaiSession): Promise<LanaiTileset[]> {
   let p = catalogs.get(s);
   if (!p) {
-    p = readTilesets(s);
+    p = readTilesets(s, false);
     p.catch(() => catalogs.delete(s));
     catalogs.set(s, p);
   }
   return p;
 }
 
-async function readTilesets(s: LanaiSession): Promise<LanaiTileset[]> {
+/**
+ * The tilesets of the ROM's indoor maps: the MapData rows the groups name for their indoor maps (MapGroup +0x0C), each
+ * with the texture those rows pair with it (tex_01_room …, not the outdoor one of lanaiTilesets). The game takes a map
+ * as indoor when it has a tile of kind 15〜27 (Update v17408 FUN_001E0440 @0x1E0780 → field +0x5472): then its MapData
+ * is the group's +0x0C (unless the map names its own, map table +0x28), there is no water, the chests and stairs take
+ * their indoor models (2026-11-27 analysis, roms/tmpmap/t1127/a1.md).
+ */
+export function lanaiIndoorTilesets(s: LanaiSession): Promise<LanaiTileset[]> {
+  let p = indoorCatalogs.get(s);
+  if (!p) {
+    p = readTilesets(s, true);
+    p.catch(() => indoorCatalogs.delete(s));
+    indoorCatalogs.set(s, p);
+  }
+  return p;
+}
+
+async function readTilesets(s: LanaiSession, indoor: boolean): Promise<LanaiTileset[]> {
   const out = new Map<number, LanaiTileset>();
   // the textures seen with each tileset: texture (MapResource +0x00 / +0x04, hex) -> its rows (bytes, hex) -> count
   const seen = new Map<number, Map<string, Map<string, { bytes: Uint8Array; n: number }>>>();
@@ -61,7 +83,15 @@ async function readTilesets(s: LanaiSession): Promise<LanaiTileset[]> {
       pt = named('MapPartsType'),
       mr = named('MapResource');
     if (!md || !pt || !mr) continue;
+    // the indoor catalog takes the rows the groups name for their indoor maps (MapGroup +0x0C) alone
+    const mg = named('MapGroup');
+    const indoorRows = new Set<number>();
+    for (let g = 1; indoor && mg && g < mg.rows; g++) {
+      const ref = mg.u32(g, 0x0c);
+      if (ref && ref !== 0x80000000 && md.find(ref) > 0) indoorRows.add(md.find(ref));
+    }
     for (let r = 0; r < md.rows; r++) {
+      if (indoor && !indoorRows.has(r)) continue;
       const ts = md.row(r)[0x0a]!,
         res = md.row(r)[0x0b]!;
       if (ts >= pt.rows || res >= mr.rows) continue;
@@ -86,7 +116,7 @@ async function readTilesets(s: LanaiSession): Promise<LanaiTileset[]> {
         name: parts.name.slice(PARTS.length),
         contents: [c.index],
         resource: bytes.slice(),
-        floor: floorOf(parts),
+        floor: floorOf(parts, indoor ? INDOOR_FLOOR_KINDS : FLOOR_KINDS),
       });
     }
   }
@@ -132,8 +162,8 @@ async function floorHits(s: LanaiSession, floor: LanaiPartRef | null, resource: 
   return [...names].filter((n) => set.textures.has(n)).length;
 }
 
-function floorOf(parts: LanaiTable): LanaiPartRef | null {
-  for (const kind of FLOOR_KINDS) {
+function floorOf(parts: LanaiTable, kinds: readonly number[]): LanaiPartRef | null {
+  for (const kind of kinds) {
     const r = kind + 1;
     if (r >= parts.rows) continue;
     const archive = parts.u32(r, 0),
@@ -233,4 +263,31 @@ export async function setLanaiTileset(
   md.setBits(mapDataRow, 0x08, 24, 8, resRow);
   maps.changed();
   s.edited();
+}
+
+/** Whether a map has a tile the game takes as indoor (kinds 15〜27: lanaiIndoorTilesets). */
+export const hasIndoorTile = (doc: { tiles: { kind: number }[] }): boolean =>
+  doc.tiles.some((t) => t.kind >= 15 && t.kind <= 27);
+
+/**
+ * Makes a map an indoor map with the indoor tileset `ts` (of lanaiIndoorTilesets): a new MapData row (a copy of the
+ * map's, so its music, camera and sky stay the content's) given the tileset and its indoor texture, named by the map
+ * itself (map table +0x28: the palette has the indoor tiles at once) and by its group for the indoor maps (MapGroup
+ * +0x0C) when the group has none. The game takes the map as indoor once it has a tile of kind 15〜27. Returns the row.
+ */
+export async function makeLanaiMapIndoor(
+  s: LanaiSession,
+  maps: LanaiMaps,
+  info: LanaiMapInfo,
+  ts: LanaiTileset,
+): Promise<number> {
+  if (info.world) throw new Error('ワールドマップは屋内にできません');
+  const from = maps.mapDataRow(info, maps.doc(info));
+  if (from < 0) throw new Error('このマップの MapData がありません');
+  const row = addLanaiMapData(maps, from);
+  await setLanaiTileset(s, maps, row, ts);
+  setLanaiMapData(maps, info, row);
+  const g = maps.groups[info.dungeon];
+  if (g && (!g.mapDataIndoor || g.mapDataIndoor === 0x80000000)) setLanaiGroupMapData(maps, info.dungeon, true, row);
+  return row;
 }

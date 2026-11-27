@@ -19,7 +19,12 @@ import {
   lanaiObjectRef,
   lanaiObjectScale,
   lanaiRecordLook,
+  lanaiWallDoorMissing,
+  LANAI_WALL_DOOR,
+  LANAI_UP_STAIRS,
+  LANAI_DOWN_STAIRS,
 } from '../src/lanai/mapObjects';
+import { lanaiWallDoorIssues } from '../src/lanai/mapedit';
 import {
   lanaiAntennaAtlas,
   lanaiDenpaColors,
@@ -127,6 +132,100 @@ describe.skipIf(!hasLanai)('RPG FREE! map records', () => {
     expect([...(effects.get('s3') ?? [])]).toEqual([LANAI_EFFECT_CLEAR_WARP]);
     expect(effects.get('s5')?.has(LANAI_EFFECT_REPAIR_POINT)).toBe(true);
   }, 300000);
+
+  test('wall doors take EventObject +0x5A, else MapResource +0x24; one with neither is an error (the game crashes)', async () => {
+    const names = new Set<string>();
+    let doors = 0,
+      byResource = 0;
+    let sample: { raw: Uint8Array; ctx: Parameters<typeof lanaiWallDoorMissing>[1] } | null = null;
+    for (const maps of all)
+      for (const info of maps.maps) {
+        const doc = maps.doc(info);
+        const ctx = {
+          ...lanaiCharaTables(s),
+          mapChara: maps.contentTable('MapChara'),
+          events: maps.eventTable(info.dungeon),
+          indoor: isIndoor(doc),
+          exitModels: maps.exitModels(info, doc),
+        };
+        // no map of the ROM has a wall door the game cannot build
+        expect(lanaiWallDoorIssues(maps, info, doc)).toEqual([]);
+        for (const r of doc.recs[3] ?? []) {
+          if (r.raw[0x15] !== LANAI_WALL_DOOR) continue;
+          doors++;
+          expect(ctx.exitModels).toBeDefined();
+          const look = lanaiRecordLook(3, r.raw, ctx);
+          expect(look?.model?.type).toBe('object');
+          if (look?.model?.type === 'object') names.add(await modelName(look.model.row));
+          const ev = ctx.events!.row(u32(r.raw, 4));
+          if (!(ev[0x5a]! | (ev[0x5b]! << 8))) {
+            byResource++;
+            sample ??= { raw: r.raw, ctx };
+          }
+        }
+      }
+    expect(doors).toBeGreaterThan(0);
+    expect(byResource).toBeGreaterThan(0);
+    expect([...names].every((n) => /gate|door/i.test(n))).toBe(true);
+    // the same door on a map whose resource has no wall door (MapResource +0x24 = 0x80000000): no model, an error
+    expect(sample).not.toBeNull();
+    expect(lanaiWallDoorMissing(sample!.raw, sample!.ctx)).toBe(false);
+    expect(
+      lanaiWallDoorMissing(sample!.raw, {
+        ...sample!.ctx,
+        exitModels: { ...sample!.ctx.exitModels!, wallDoor: 0x80000000 },
+      }),
+    ).toBe(true);
+    expect(
+      lanaiRecordLook(3, sample!.raw, {
+        ...sample!.ctx,
+        exitModels: { ...sample!.ctx.exitModels!, wallDoor: 0x80000000 },
+      }),
+    ).toBeNull();
+  });
+
+  test("stairs take the map's MapResource +0x28 / +0x2C and turn as the exits that are not doors do", async () => {
+    const names = new Set<string>();
+    let stairs = 0,
+      notRpg3 = 0;
+    const mo = s.table('MapObject')!;
+    for (const maps of all)
+      for (const info of maps.maps) {
+        if (info.world) continue;
+        const doc = maps.doc(info);
+        const ctx = {
+          ...lanaiCharaTables(s),
+          mapChara: maps.contentTable('MapChara'),
+          events: maps.eventTable(info.dungeon),
+          indoor: isIndoor(doc),
+          exitModels: maps.exitModels(info, doc),
+        };
+        for (const r of doc.recs[3] ?? []) {
+          const kind = r.raw[0x15];
+          if (kind !== LANAI_UP_STAIRS && kind !== LANAI_DOWN_STAIRS) continue;
+          stairs++;
+          const look = lanaiRecordLook(3, r.raw, ctx);
+          const res = kind === LANAI_UP_STAIRS ? ctx.exitModels!.upStairs : ctx.exitModels!.downStairs;
+          // no stairs of the ROM name a model in EventObject +0x5A: the resource's is the model
+          expect(look?.model).toEqual({ type: 'object', row: mo.find(res) });
+          expect(look?.offset).toBeUndefined();
+          if (look?.model?.type === 'object') {
+            names.add(await modelName(look.model.row));
+            if (mo.rowId(look.model.row) !== (kind === LANAI_UP_STAIRS ? 0x80000001 : 0x80000002)) notRpg3++;
+          }
+          // facing 1 / 2 / 4 / 8 → 0, π/2, π, 3π/2 about +Y, up and down, in and out of doors (FUN_0021D744 @0x21D9DC)
+          const turn = { 1: 0, 2: Math.PI / 2, 4: Math.PI, 8: -Math.PI / 2 }[r.raw[0x14]!];
+          if (turn !== undefined) {
+            const d = (((look!.angle - turn) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+            expect(Math.min(d, 2 * Math.PI - d)).toBeLessThan(1e-6);
+          }
+        }
+      }
+    expect(stairs).toBeGreaterThan(600);
+    // most stairs are not RPG3's mapObject 1 / 2 (Codex 2026-11-27: 661 of 697)
+    expect(notRpg3).toBeGreaterThan(stairs / 2);
+    expect([...names].every((n) => /stair|step|kaidan/i.test(n))).toBe(true);
+  });
 
   test('chests: looks 0 / 1 stay empty once opened (+0x5E 0xFF), the green look 2 is full again (0)', () => {
     const counts = { keep: 0, keepOk: 0, green: 0, greenOk: 0 };

@@ -691,10 +691,33 @@ export function setLanaiGroupFirstMap(maps: LanaiMaps, group: number, map: numbe
 
 // ---- taking out what was added
 
-/** Take out an added map (its row and its sections). The EventObject rows copied for it stay (unused). */
+/**
+ * Why a map cannot be taken out ('' = it can): the world map, and the first map of its group (MapGroup +0x14, where the
+ * stage starts) cannot.
+ */
+export function mapRemoveProblem(maps: LanaiMaps, info: LanaiMapInfo): string {
+  if (info.world) return 'ワールドマップは消せません';
+  if (maps.groups[info.dungeon]?.firstMap === info.hash)
+    return `${info.name} はダンジョンの最初のマップ (開始地点) なので消せません。先に最初のマップをほかのマップにしてください`;
+  return '';
+}
+
+/**
+ * Take out a map: its row of the map table, and its sections (the ones it added go, the ROM's go back to the ROM's
+ * bytes and stay unused in the database). A map of the ROM can be taken out too (the stages copied from a ROM content
+ * have only such maps). The EventObject rows its records name stay (unused), and the exits of other maps that lead to
+ * it keep leading there (lanaiArrivals lists them before).
+ */
 export function removeLanaiMap(maps: LanaiMaps, info: LanaiMapInfo): void {
-  if (!info.added) throw new Error(`${info.name} は ROM のマップなので消せません`);
-  for (const h of info.sections) if (h && maps.db.isAdded(h)) maps.db.remove(h);
+  if (!info.added) {
+    const problem = mapRemoveProblem(maps, info);
+    if (problem) throw new Error(problem);
+  }
+  for (const h of info.sections)
+    if (h && maps.db.has(h)) {
+      if (maps.db.isAdded(h)) maps.db.remove(h);
+      else maps.db.revert(h);
+    }
   const t = maps.tableBytes;
   const out = new Uint8Array(t.length - LANAI_MAP_ROW);
   out.set(t.subarray(0, info.index * LANAI_MAP_ROW));
