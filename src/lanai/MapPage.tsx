@@ -48,6 +48,8 @@ import { encodeLanaiMessage, parseLanaiText } from './message';
 import { TALK_SPEAKER } from './talk';
 import { LookField } from './LookField';
 import { LANAI_RANGE_PROP_KIND, lanaiRange } from './rangeShape';
+import { lanaiHitBox } from './hitBox';
+import { LANAI_GROUP_KINDS, lanaiGroupKind, setLanaiGroupKind } from './groupKind';
 import {
   lanaiButtonDoor,
   lanaiEditState,
@@ -91,6 +93,7 @@ import {
   lanaiActionName,
   talkMessageOffset,
 } from './actions';
+import { LANAI_SHOP_RANGE_ACTION } from './shops';
 import { LanaiMapBattlePanel } from './BattleParts';
 import {
   ContentSelect,
@@ -98,6 +101,8 @@ import {
   MonsterGroupRowSelect,
   MonsterGroupSelect,
   ShopSelect,
+  CharaSelect,
+  RangeShopClerk,
   DoorConsumeSelect,
   DoorItemSelect,
   DoorSoundSelect,
@@ -510,6 +515,13 @@ function MapDetail({
                   set={(v) => (view.showLinks = v)}
                   color="#e58cff"
                 />
+                <LayerBox
+                  view={view}
+                  label="当たり判定 (見えない壁・裏口など)"
+                  checked={view.showHitBoxes}
+                  set={(v) => (view.showHitBoxes = v)}
+                  color="#ff8a3d"
+                />
                 <label
                   className="layer"
                   title="オブジェクトへのリンク (URL の @区画.番号) を開いたとき、対象を 2D・3D の画面の中心に移します"
@@ -707,7 +719,30 @@ function Facts({ maps, info, view }: { maps: LanaiMaps; info: LanaiMapInfo; view
   );
 }
 
-const FACING_LABELS = ['↓ 南 (4)', '← 西 (2)', '↑ 北 (1)', '→ 東 (8)'];
+/**
+ * The facings by turn (bytes 4 / 2 / 1 / 8), named by the way the byte points on the 2D grid (up = north): the vector
+ * of 0x2AD730 (1 → +z = down, 2 → +x = right; hitBox.ts LANAI_FACING_VECTOR), which a character's or a prop's front
+ * takes and along which one walks into an exit. The tiles' arrows (LANAI_ROT_DIR) point the other way: from an edge
+ * to the room it belongs to.
+ */
+const FACING_LABELS = ['↑ 北 (4)', '→ 東 (2)', '↓ 南 (1)', '← 西 (8)'];
+
+/** What the facing means for a section's records (under the select). */
+function FacingNote({ section, raw }: { section: number; raw?: Uint8Array }): ReactNode {
+  const kind = raw ? (section === 3 ? lanaiExitKind(raw) : u32(raw, 0)) : -1;
+  const text =
+    section === 3
+      ? '矢印は、出入口へ入っていく (このマップから出る) ときに歩く向きです。扉はマスの矢印の側の縁に立ち、ステージの始まりの門では隊列が矢印と逆向きに歩いて出てきます。' +
+        (kind === 19
+          ? '裏口は、ゲームでは矢印の方へ 350 (0.7 マス) ずれた所に置かれます (橙の箱)。建物の壁の外側に箱が出るように向けてください。'
+          : kind === 68
+            ? '崖の降下点は、ゲームでは矢印の方へ 80 ずれた所に置かれます (橙の箱)。'
+            : '')
+      : section === 8
+        ? '見えない壁の箱が回ります (東・西では幅と奥行きが入れ替わります)。'
+        : '矢印は、モデルの正面が向く方向です (2D の黒い線)。';
+  return <p className="muted small">{text}</p>;
+}
 
 type ChestReward = { kind: 'gold' | 'item'; value: number; weight: number };
 
@@ -946,6 +981,7 @@ function ExitPlacement({
           ))}
         </select>
       </label>
+      <FacingNote section={3} raw={template.raw} />
       <div className="row">
         <button onClick={onClose}>キャンセル</button>
         <button
@@ -1341,6 +1377,7 @@ function Inspector({
       <MapStartBinding st={st} />
       {st.info && <PlacedEventIndex st={st} />}
       {st.info && <Facts maps={st.maps} info={st.info} view={view} />}
+      {st.info && <GroupKindField st={st} group={st.info.dungeon} />}
       {st.info && <LanaiTilesetField maps={st.maps} info={st.info} />}
       <Stages content={content} />
     </>
@@ -1703,26 +1740,31 @@ function RecFields({
       )}
       <h4>配置</h4>
       <RecPositionFields st={st} rec={rec} L={L} />
-      {facing !== undefined && st.canRotate(section) && (
-        <label className="field">
-          <span>向き (R で回す)</span>
-          <select
-            value={LANAI_ROT_CODEC.decode(rec.raw[facing]!)}
-            onChange={(e) =>
-              st.edit(() => {
-                rec.raw[facing] = LANAI_ROT_CODEC.encode(Number(e.target.value));
-              })
-            }
-          >
-            {LANAI_ROT_CODEC.decode(rec.raw[facing]!) < 0 && <option value={-1}>{`バイト ${rec.raw[facing]}`}</option>}
-            {FACING_LABELS.map((l, r) => (
-              <option key={r} value={r}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {facing !== undefined &&
+        (st.canRotate(section) || (section === 8 && u32(rec.raw, 0) >= LANAI_RANGE_PROP_KIND)) && (
+          <label className="field">
+            <span>向き (R で回す)</span>
+            <select
+              value={LANAI_ROT_CODEC.decode(rec.raw[facing]!)}
+              onChange={(e) =>
+                st.edit(() => {
+                  rec.raw[facing] = LANAI_ROT_CODEC.encode(Number(e.target.value));
+                })
+              }
+            >
+              {LANAI_ROT_CODEC.decode(rec.raw[facing]!) < 0 && (
+                <option value={-1}>{`バイト ${rec.raw[facing]}`}</option>
+              )}
+              {FACING_LABELS.map((l, r) => (
+                <option key={r} value={r}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            <FacingNote section={section} raw={rec.raw} />
+          </label>
+        )}
+      <HitBoxNote st={st} section={section} rec={rec} events={events} />
       <details>
         <summary className="small">区画・行番号などの詳細</summary>
         <p className="muted small">{`${L.label} #${index}${section === 3 ? `・地点 ID ${hex8(u32(rec.raw, 0)).toUpperCase()}` : ''}`}</p>
@@ -2130,6 +2172,10 @@ function ActionFields({
               />
             ) : pick === 'shop' ? (
               <ShopSelect maps={st.maps} value={arg(i)} onChange={(v) => setArg(i, v)} />
+            ) : pick === 'chara' && type === LANAI_SHOP_RANGE_ACTION ? (
+              <RangeShopClerk st={st} row={row} offset={offset} />
+            ) : pick === 'chara' ? (
+              <CharaSelect maps={st.maps} info={info} value={arg(i)} onChange={(v) => setArg(i, v)} />
             ) : pick === 'key' || pick === 'idol' ? (
               <DoorItemSelect
                 maps={st.maps}
@@ -2279,5 +2325,60 @@ function EventFields({
         </details>
       </details>
     </>
+  );
+}
+
+/** The box of an invisible wall or exit (hitBox.ts): its size and, for a back door, where the game moves it. */
+function HitBoxNote({
+  st,
+  section,
+  rec,
+  events,
+}: {
+  st: LanaiEditState;
+  section: number;
+  rec: Rec;
+  events: ReturnType<LanaiEditState['maps']['eventTable']>;
+}): ReactNode {
+  const hit = lanaiHitBox(section, rec, st.maps.session.table('MapObject'), events);
+  if (!hit) return null;
+  return (
+    <p className="small">
+      {`当たり判定 (橙の箱): 見えない箱 ${hit.width} × ${hit.depth} (MapObject #${hit.row}、幅 × 奥行き、向きで回る)。` +
+        (hit.shift
+          ? `ゲームでは向きの矢印の方へ ${hit.shift} (${(hit.shift / 500).toFixed(1)} マス) ずらして置かれます。`
+          : '')}
+    </p>
+  );
+}
+
+/** The kind of the group's maps (MapGroup +0x2E bits 0〜2, groupKind.ts): a dungeon has the bottom screen's map. */
+function GroupKindField({ st, group }: { st: LanaiEditState; group: number }): ReactNode {
+  const t = st.maps.contentTable('MapGroup');
+  if (!t || group <= 0 || group >= t.rows) return null;
+  const kind = lanaiGroupKind(t, group);
+  const kinds = LANAI_GROUP_KINDS.some((k) => k.value === kind)
+    ? LANAI_GROUP_KINDS
+    : [...LANAI_GROUP_KINDS, { value: kind, label: `${kind}: ${kind === 2 ? 'ワールドマップ' : 'そのほか'} (今の値)` }];
+  return (
+    <label className="field">
+      <span>{`マップの種類 (MapGroup ${group} の +0x2E ビット 0〜2)`}</span>
+      <select
+        aria-label="マップの種類"
+        value={kind}
+        onChange={(e) => st.editTables(() => setLanaiGroupKind(t, group, Number(e.target.value)))}
+      >
+        {kinds.map((k) => (
+          <option key={k.value} value={k.value}>
+            {k.label}
+          </option>
+        ))}
+      </select>
+      <span className="muted small">
+        このグループのマップ全部に効きます。下画面のマップはダンジョン (1) のときだけ出ます。村 (4)
+        にすると、戦闘の始まり方の一部やダンジョンだけの処理も変わります
+        (フィールドの曲と歩いて出会う戦闘は同じ)。セーブ・脱出のアイテム・クリアへの影響は確かめていません。
+      </span>
+    </label>
   );
 }

@@ -19,9 +19,11 @@ import { lanaiMapHref } from './MapPage';
 import { lanaiMaps, type LanaiMaps } from './maps';
 import { useLanaiRevision } from './MonsterEditor';
 import { lanaiItemIcon, LanaiItemPicker } from './pickers';
+import { lanaiCharaIssues, lanaiShopLookIssues, lanaiShopLookProblem } from './actionCharas';
 import type { LanaiSession } from './session';
 import {
   LANAI_SHARED_COUNTERS,
+  LANAI_SHOP_CLERK_LOOK,
   LANAI_SHOP_ARG,
   LANAI_SHOP_SAVE_SHOPS,
   LANAI_SHOP_SLOTS,
@@ -522,6 +524,7 @@ function ShopList({
           clerks={clerks && clerks.filter((c) => c.shop === s.id)}
           content={content}
           multi={shops.shops.length > 1}
+          shops={shops}
         />
       )}
       footer={(s) => {
@@ -560,12 +563,14 @@ function Clerks({
   clerks,
   content,
   multi,
+  shops,
 }: {
   session: LanaiSession;
   maps: LanaiMaps | Error | undefined;
   clerks: ReturnType<typeof lanaiClerks> | null;
   content: LanaiContent;
   multi: boolean;
+  shops: LanaiContentShops;
 }): ReactNode {
   const head = (
     <h3 className="with-info">
@@ -599,6 +604,8 @@ function Clerks({
         </p>
       </>
     );
+  const issues = lanaiCharaIssues(maps);
+  const looks = lanaiShopLookIssues(maps, shops);
   return (
     <>
       {head}
@@ -645,6 +652,29 @@ function Clerks({
                   ) : (
                     <span className="muted">置いているマップなし</span>
                   )}
+                  {issues
+                    .filter((i) => i.group === c.group && i.event === c.event && i.action === c.action)
+                    .map((i) => (
+                      <div key={`${i.map}:${i.index}`} className="warn small">
+                        {`${i.map} (区画 8 #${i.index}): 店の人のキャラ (引数 ${i.arg + 1}) — ${i.problem}`}
+                      </div>
+                    ))}
+                  {looks
+                    .filter((i) => i.group === c.group && i.event === c.event && i.action === c.action)
+                    .map((i) => (
+                      <div key={`look:${i.shop}`} className="warn small">
+                        {lanaiShopLookProblem(i)}{' '}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            shops.shopTable.setU32(i.shop, LANAI_SHOP_CLERK_LOOK, i.expected);
+                            session.edited();
+                          }}
+                        >
+                          画面の店員を合わせる
+                        </button>
+                      </div>
+                    ))}
                 </td>
               </tr>
             );

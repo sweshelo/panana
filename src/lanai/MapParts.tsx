@@ -7,15 +7,23 @@ import { Dialog } from '../ui/Dialog';
 import { EmptyGroupIcon, GroupIconRow, GroupListView } from '../ui/GroupDetail';
 import type { PickerChoice } from '../ui/GridPicker';
 import { hex8 } from '../util/bytes';
-import { LANAI_ACTION_GOAL_CHEST } from './actions';
+import { LANAI_ACTION_GOAL_CHEST, LANAI_ACTION_NONE, LANAI_ACTIONS, lanaiActionName } from './actions';
+import { LANAI_RANGE_SHOP_CLERK_ARG, lanaiCharaProblem, lanaiClerkLook, lanaiMapCharas } from './actionCharas';
 import { contentTitle } from './contents';
 import { lanaiShopHref } from './hrefs';
-import { lanaiShops } from './shops';
+import { LANAI_SHOP_ARG, LANAI_SHOP_CLERK_LOOK, lanaiShops } from './shops';
 import { useAsync } from '../ui/useAsync';
 import { useLanaiRevision } from './MonsterEditor';
 import { useLanaiContents } from './useContents';
 import type { LanaiEditState } from './mapedit';
-import { lanaiEventSlot, type LanaiMaps, type LanaiMonsterGroupRow, type LanaiMonsterGroupUse } from './maps';
+import {
+  LANAI_EVENT_ACTIONS,
+  lanaiEventSlot,
+  type LanaiMapInfo,
+  type LanaiMaps,
+  type LanaiMonsterGroupRow,
+  type LanaiMonsterGroupUse,
+} from './maps';
 import { lanaiItemName } from './monsterBook';
 import { lanaiMonsters } from './monsters';
 import { lanaiItemEntry, LanaiItemPicker, lanaiMonsterIcon } from './pickers';
@@ -340,6 +348,104 @@ export function ShopSelect({
       <a className="small" href={lanaiShopHref(content, opened)}>
         品揃え
       </a>
+    </>
+  );
+}
+
+/**
+ * The character an action of a range names (範囲に入ると店 the clerk, 範囲に入るとキャラが話す the speaker): a section 5
+ * record of this map, by its EventObject row (actionCharas.ts). Without one the game crashes after the line.
+ */
+export function CharaSelect({
+  maps,
+  info,
+  value,
+  onChange,
+}: {
+  maps: LanaiMaps;
+  info: LanaiMapInfo;
+  value: number;
+  onChange: (v: number) => void;
+}): ReactNode {
+  useLanaiRevision(maps.session);
+  const charas = lanaiMapCharas(maps, info);
+  const events = maps.eventTable(info.dungeon);
+  const problem = lanaiCharaProblem(maps, info, value);
+  const label = (row: number): string => {
+    const types = events
+      ? LANAI_EVENT_ACTIONS.map((o) => events.u32(row, o)).filter(
+          (t) => t && t !== LANAI_ACTION_NONE && LANAI_ACTIONS[t],
+        )
+      : [];
+    return types.length ? [...new Set(types.map(lanaiActionName))].join('・') : 'キャラ';
+  };
+  return (
+    <>
+      <select value={problem ? -1 : value} onChange={(e) => onChange(Number(e.target.value) >>> 0)}>
+        {problem && (
+          <option value={-1}>{value === 0 ? '0: 選ばれていない' : `#${value} (このマップの区画 5 にない)`}</option>
+        )}
+        {charas.map((c) => (
+          <option key={c.index} value={c.row}>
+            {`イベント #${c.row}: ${label(c.row)} (区画 5 #${c.index}、${c.x.toFixed(1)}, ${c.y.toFixed(1)})`}
+          </option>
+        ))}
+      </select>
+      {problem && <span className="warn small">{problem}</span>}
+      {!charas.length && (
+        <span className="muted small">このマップの区画 5 にキャラがいません。先にキャラを置いてください。</span>
+      )}
+    </>
+  );
+}
+
+/**
+ * The clerk of a range shop (範囲に入ると店, argument 5): a character of this map, and the look the shop's screen shows
+ * for it (Shop +0x0C, the character's MapChara row), set with it. A shop whose +0x0C is another look is told, with a
+ * button that sets it.
+ */
+export function RangeShopClerk({ st, row, offset }: { st: LanaiEditState; row: number; offset: number }): ReactNode {
+  const maps = st.maps;
+  const info = st.info!;
+  useLanaiRevision(maps.session);
+  const shops = useAsync(() => lanaiShops(maps.session, maps.content), [maps]);
+  const t = maps.eventTable(info.dungeon)!;
+  const at = offset + 4 + LANAI_RANGE_SHOP_CLERK_ARG * 4;
+  const chara = t.u32(row, at);
+  const ready = shops && !(shops instanceof Error) ? shops : null;
+  const shop = ready ? ready.shopOf(t.u32(row, offset + LANAI_SHOP_ARG)) : -1;
+  const inTable = !!ready && shop >= 0 && shop < ready.shopTable.rows;
+  const setLook = (v: number): void => {
+    if (inTable) ready!.shopTable.setU32(shop, LANAI_SHOP_CLERK_LOOK, lanaiClerkLook(maps, info.dungeon, v));
+  };
+  const valid = !lanaiCharaProblem(maps, info, chara);
+  const expected = lanaiClerkLook(maps, info.dungeon, chara);
+  const actual = inTable ? ready!.shopTable.u32(shop, LANAI_SHOP_CLERK_LOOK) : expected;
+  return (
+    <>
+      <CharaSelect
+        maps={maps}
+        info={info}
+        value={chara}
+        onChange={(v) =>
+          st.editTables(() => {
+            t.setU32(row, at, v >>> 0);
+            setLook(v);
+          })
+        }
+      />
+      {valid && inTable && (
+        <span className={actual === expected ? 'muted small' : 'warn small'}>
+          {actual === expected
+            ? `店 ${shop} の画面の店員 (Shop +0x0C) もこのキャラの見た目 (MapChara 行 ${expected})。`
+            : `店 ${shop} の画面の店員 (Shop +0x0C) が MapChara 行 ${actual} で、このキャラの見た目 (行 ${expected}) と違います。${actual === 0 ? '0 では空の電波人間が出ます。' : ''}`}
+          {actual !== expected && (
+            <button type="button" onClick={() => st.editTables(() => setLook(chara))}>
+              画面の店員を合わせる
+            </button>
+          )}
+        </span>
+      )}
     </>
   );
 }

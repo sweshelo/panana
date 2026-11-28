@@ -265,7 +265,7 @@ export function lanaiRecLabel(section: number, raw: Uint8Array): string {
                     ? '回復の場'
                     : (LANAI_DEVICE_KINDS[u32(raw, 0)] ?? `装置 #${u32(raw, 0)}`);
     case 8:
-      return u32(raw, 0) >= 100 ? `範囲の置物 #${u32(raw, 0)}` : `イベント範囲 #${u32(raw, 0)}`;
+      return u32(raw, 0) >= 100 ? `見えない壁 #${u32(raw, 0)}` : `イベント範囲 #${u32(raw, 0)}`;
     case 9:
       return `地点 ${u32(raw, 0)}`;
   }
@@ -295,7 +295,7 @@ const turnOf = (b: number): number => Math.max(0, LANAI_ROT_CODEC.decode(b));
 /** An undo point's tables: the rows of the open map's group's EventObject table and of the content's TreasureGroup. */
 /** Content tables an undo point copies whole: the map's sounds and battle field (BattleParts.tsx). */
 // MapChara: a new character can add a row (LanaiMaps.addCharaRow)
-const UNDO_CONTENT_TABLES = ['MapData', 'MapResource', 'MapChara'];
+const UNDO_CONTENT_TABLES = ['MapData', 'MapResource', 'MapChara', 'MapGroup'];
 
 /** Whether a map's tile source changed so that its models must be read again (MapData row, tileset, its table, texture). */
 export const sourceChanged = (a: LanaiTileSource, b: LanaiTileSource): boolean =>

@@ -26,6 +26,12 @@ export const LANAI_SHOP_ARG = 8;
  * Shop row (FUN_001325DC); row 10 is not kept and a row above it is kept as the row modulo 10 (with that shop's counts).
  */
 export const LANAI_SHOP_SAVE_SHOPS = 10;
+/**
+ * Shop +0x0C: the clerk the shop's screen shows, a MapChara row of the content (as EventObject +0x5A). Every shop a range
+ * (範囲に入ると店) opens has its clerk's +0x5A here (45 of 45), as have the 33 clerks' shops (店の人) that are not 0; 0
+ * is MapChara row 0, which shows an empty Denpa person (seen in Azahar).
+ */
+export const LANAI_SHOP_CLERK_LOOK = 0x0c;
 export const LANAI_SHOP_TABLE = 'Shop';
 export const LANAI_SHOP_ITEM_TABLE = 'ShopItem';
 

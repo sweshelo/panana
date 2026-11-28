@@ -85,7 +85,8 @@ export const LANAI_MAP_FORMAT: MapFormat = {
 /**
  * Where a tile's turn 0..3 faces on the 2D grid, as an index of ROT_ARROW (↑ → ↓ ←): the facing bytes are 4 / 2 / 1 / 8 =
  * S / W / N / E (map.md 3.2), a clockwise turn from the south like the 3D view's rotation.y = -turn·π/2 (kahara's and
- * oahu's turn 0 is north). The record facings (FACING_LABELS) already read this way.
+ * oahu's turn 0 is north). The arrow points from an edge to the room's middle; a record's facing byte (MapPage.tsx
+ * FACING_LABELS, hitBox.ts LANAI_FACING_VECTOR) points the other way on the grid: 4 = up, 1 = down.
  */
 export const LANAI_ROT_DIR = [2, 3, 0, 1] as const;
 
