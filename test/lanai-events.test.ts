@@ -152,7 +152,7 @@ describe.skipIf(!hasLanai)('lanai events (ROM)', () => {
     expect(look.equipment.map((i) => i.id >>> 0)).toEqual([0x8000094f, 0x800009a1, 0x800009d1]); // 顔 だいこくのおめん, 背 たからぶね, 腕 うちでのこづち
   });
 
-  test('editing a candidate goes to 1AC10000, and the page shows its editor', async () => {
+  test('editing a candidate goes to 1AC10000, and the pool links to its editor', async () => {
     const s = await LanaiSession.open(
       await openImages([Bun.file(LANAI_BASE), Bun.file(LANAI_UPDATE)], (f) => (f as { name?: string }).name ?? ''),
     );
@@ -165,8 +165,7 @@ describe.skipIf(!hasLanai)('lanai events (ROM)', () => {
     expect(s.modFiles().has('1AC10000')).toBe(true);
     const html = renderToString(createElement(LanaiEventView, { session: s, data, arg: 'catch.1.1' }));
     expect(html).toContain('テスト');
-    expect(html).toContain('装備');
-    expect(html).toContain('#/events/catch.1.0');
+    expect(html).toContain('#/denpa/1AC10000.lotRareDenpa_Limited_1.0');
     // weights 1 + 3 + 1 × 4: the edited one is first 3/8
     expect(html).toContain('37.5%');
   });

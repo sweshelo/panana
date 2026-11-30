@@ -26,9 +26,8 @@ import {
   type LanaiEventBundle,
   type LanaiEventShop,
 } from './events';
-import { CatchDenpaEditor } from './CatchDenpaEditor';
 import { lanaiCatchDenpaModel } from './catchDenpa';
-import { lanaiItemHref, lanaiShopHref } from './hrefs';
+import { lanaiCatchPoolHref, lanaiEventPoolHref, lanaiItemHref, lanaiShopHref } from './hrefs';
 import { useLanaiRevision } from './MonsterEditor';
 import type { LanaiSession } from './session';
 import { isRowId } from './table';
@@ -37,8 +36,6 @@ import { lanaiShopConditionText, SHOP_PRICE } from './shops';
 export const lanaiEventHref = (b: Pick<LanaiEventBundle, 'table' | 'rows'>): string =>
   `#/events/${b.table}.${b.rows[0]!.row}`;
 export const lanaiEventShopHref = (row: number): string => `#/events/shop.${row}`;
-/** A catch pool (lotRareDenpa_Limited_<season>) and one of its candidates (its editor). */
-export const lanaiCatchHref = (season: number, row = 0): string => `#/events/catch.${season}.${row}`;
 
 const hx = (n: number): string => `0x${n.toString(16).toUpperCase()}`;
 const featureName = (f: number): string => EVENT_FEATURES[f] ?? `機能 ${hx(f)}`;
@@ -145,7 +142,7 @@ export function LanaiEventView({
                 <tr
                   key={p.file}
                   className={p === pool ? 'active' : ''}
-                  onClick={() => (location.hash = lanaiCatchHref(p.season))}
+                  onClick={() => (location.hash = lanaiEventPoolHref(p.season))}
                 >
                   <td className="num muted">{p.season}</td>
                   <td className="msg-cell">{p.file}</td>
@@ -159,16 +156,13 @@ export function LanaiEventView({
       <div className="book-detail event-page" ref={detail}>
         <h2>イベントキャッチ・イベントショップ</h2>
         <p className="muted small">
-          季節のイベントの開催条件 (チェックインの表)、キャッチできる電波人間、イベントショップの品物。キャッチの候補は
-          候補表から編集できます (ほかは読むだけ)。開催の判定のしくみは一部が推定です。
+          季節のイベントの開催条件 (チェックインの表)、キャッチできる電波人間、イベントショップの品物 (読むだけ)。
+          キャッチの候補は名前から電波人間のページで編集できます。開催の判定のしくみは一部が推定です。
         </p>
         {shop ? (
           <ShopDetail session={session} shop={shop} />
         ) : pool ? (
-          <>
-            <PoolSection session={session} pool={pool} selected={catchRow} />
-            <CatchDenpaEditor session={session} file={pool.file} t={pool.table} row={catchRow} />
-          </>
+          <PoolSection session={session} pool={pool} selected={catchMatch?.[2] === undefined ? undefined : catchRow} />
         ) : bundle ? (
           <BundleDetail session={session} data={data} b={bundle} />
         ) : (
@@ -337,7 +331,7 @@ function PoolSection({
                   <Photo model={lanaiCatchDenpaModel(session, pool.file, t, row)} title={name} />
                 </td>
                 <td>
-                  <a href={lanaiCatchHref(pool.season, row)}>{name || '(名前なし)'}</a>
+                  <a href={lanaiCatchPoolHref(pool.season, row)}>{name || '(名前なし)'}</a>
                 </td>
                 <td className="muted">{session.plain(t, row, 'voice')}</td>
                 <td className="num">{weight}</td>

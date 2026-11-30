@@ -26,6 +26,7 @@ import { BaseModButton } from './BaseModButton';
 import { PageShell } from './PageShell';
 import { LanaiDistributionPage } from '../lanai/DistributionPage';
 import { LanaiEventPage } from '../lanai/EventPage';
+import { LanaiDenpaPage } from '../lanai/DenpaPage';
 import { useLocalStatus } from '../lanai/localServer';
 
 export const LANAI_PAGES = [
@@ -35,6 +36,7 @@ export const LANAI_PAGES = [
   ['talks', 'セリフ'],
   ['messages', 'メッセージ'],
   ['monsters', 'モンスター'],
+  ['denpa', '電波人間'],
   ['models', 'モデル・アニメ'],
   ['groups', '群れ'],
   ['items', 'アイテム'],
@@ -54,6 +56,7 @@ const TITLES: Record<LanaiPage, string> = {
   talks: 'セリフ',
   messages: 'メッセージ',
   monsters: 'モンスター',
+  denpa: '電波人間',
   models: 'モデルとアニメーション',
   groups: '群れ',
   items: 'アイテム',
@@ -171,6 +174,8 @@ export function LanaiShell({
           <LanaiMessagePage session={session} arg={a} />
         ) : id === 'monsters' ? (
           <LanaiMonsterPage session={session} arg={a} />
+        ) : id === 'denpa' ? (
+          <LanaiDenpaPage session={session} arg={a} />
         ) : id === 'models' ? (
           <LanaiModelPage session={session} arg={a} />
         ) : id === 'groups' ? (

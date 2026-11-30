@@ -42,7 +42,13 @@ import { useLanaiContents } from './useContents';
 import { EventScriptBinding, MapStartBinding } from './EventScriptBinding';
 import { rowBinding } from './scriptDoc';
 import { LANAI_ACTION_SHOP, LANAI_SPEAKER_NPC } from './eventParts';
-import { lanaiCenterOnAnchor, lanaiMapHref, lanaiShopHref, setLanaiCenterOnAnchor } from './hrefs';
+import {
+  lanaiCenterOnAnchor,
+  lanaiDenpaCustomHref,
+  lanaiMapHref,
+  lanaiShopHref,
+  setLanaiCenterOnAnchor,
+} from './hrefs';
 import { lanaiArrivals } from './mapLinks';
 import { encodeLanaiMessage, parseLanaiText } from './message';
 import { TALK_SPEAKER } from './talk';
@@ -1524,6 +1530,12 @@ function ModelLine({ view, look }: { view: LanaiMapView; look: LanaiRecordLook |
     <p className="muted small">
       {look.chara !== undefined && `MapChara #${look.chara}${kind ? ` (${kind})` : ''}・`}
       {`モデル: ${what}`}
+      {m?.type === 'denpa' && (
+        <>
+          {' '}
+          <a href={lanaiDenpaCustomHref(m.custom)}>電波人間のページで編集</a>
+        </>
+      )}
     </p>
   );
 }

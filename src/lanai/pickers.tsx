@@ -14,7 +14,7 @@ import {
   lanaiMonsterName,
   lanaiMonsterStats,
 } from './monsterBook';
-import { lanaiItemRef } from './items';
+import { LANAI_ITEM_KINDS, lanaiItemRef, lanaiItems } from './items';
 import { lanaiMonsterModel } from './monsterModels';
 import { isTransform, lanaiAction } from './monsterStats';
 import { lanaiMonsterDesign, lanaiMonsterHref, lanaiMonsters } from './monsters';
@@ -136,6 +136,7 @@ export function LanaiItemPicker({
   choices = [],
   choicesLabel,
   unavailable,
+  kinds,
   onPick,
   onClose,
 }: {
@@ -146,13 +147,19 @@ export function LanaiItemPicker({
   choicesLabel?: string;
   /** Why a row cannot be picked (greyed out), or null. */
   unavailable?: (row: number) => string | null;
+  /** Only the items of these kinds (ItemDataCore +0x32), each a category of the filter. */
+  kinds?: readonly number[];
   onPick: (row: number) => void;
   onClose: () => void;
 }): ReactNode {
+  const kindKey = kinds?.join(',') ?? '';
   const entries = useMemo(() => {
     const t = session.need('ItemData');
+    const kindOf = kinds ? new Map(lanaiItems(session).map((it) => [it.row, it.kind])) : null;
     const out = [];
     for (let r = 1; r < t.rows; r++) {
+      const kind = kindOf?.get(r);
+      if (kinds && (kind === undefined || !kinds.includes(kind))) continue;
       const name = session.plain(t, r, 'name');
       if (name)
         out.push({
@@ -161,10 +168,16 @@ export function LanaiItemPicker({
           sub: `#${r}`,
           icon: lanaiItemIcon(session, r, name, true),
           unavailable: unavailable?.(r) ?? null,
+          category: kind,
         });
     }
     return out;
-  }, [session]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the kinds are identified by kindKey
+  }, [session, kindKey]);
+  const categories =
+    kinds && kinds.length > 1
+      ? Object.fromEntries(kinds.map((k) => [k, LANAI_ITEM_KINDS[k] ?? `種類 0x${k.toString(16)}`]))
+      : undefined;
   return (
     <GridPicker
       title={title}
@@ -172,6 +185,7 @@ export function LanaiItemPicker({
       current={current}
       choices={choices}
       choicesLabel={choicesLabel}
+      categories={categories}
       placeholder="名前か番号で絞り込み"
       onPick={onPick}
       onClose={onClose}
