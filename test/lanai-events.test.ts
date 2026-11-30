@@ -4,7 +4,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
+import { CATCH_EQUIP, CATCH_NAME, CATCH_WEIGHT, lanaiCatchDenpaLook } from '../src/lanai/catchDenpa';
 import type { RewardRow } from '../src/lanai/codes';
+import { LANAI_EQUIP_SLOTS } from '../src/lanai/equipment';
 import {
   EVENT_CATCH,
   EVENT_LUCKY_BAG_SHOP,
@@ -40,6 +42,25 @@ const row = (n: number, a: number, reward: number, value: number, count = 0, mes
 });
 
 describe('lanai events (no ROM)', () => {
+  test('the equipment slots are 顔・首・背・腕・脚・服, and a candidate has a field for each', () => {
+    expect([0x80, 0x90, 0xc0, 0xa0, 0xb0, 0xd0].map((k) => LANAI_EQUIP_SLOTS[k]!.label)).toEqual([
+      '顔',
+      '首',
+      '背',
+      '腕',
+      '脚',
+      '服',
+    ]);
+    expect(CATCH_EQUIP.slice(0, 6).map((e) => [e.label, e.at])).toEqual([
+      ['顔', 0x30],
+      ['首', 0x34],
+      ['背', 0x40],
+      ['腕', 0x38],
+      ['脚', 0x3c],
+      ['服', 0x44],
+    ]);
+  });
+
   test('rows of the same conditions make a bundle; runs without an event are left out', () => {
     const b = eventBundles('CheckinData', [
       row(0, 101, 0x02, 0x80000001, 1),
@@ -120,5 +141,33 @@ describe.skipIf(!hasLanai)('lanai events (ROM)', () => {
     const shop = renderToString(createElement(LanaiEventView, { session, data, arg: 'shop.2' }));
     expect(shop).toContain('福袋ショップ');
     expect(shop).toContain('#/shops/0.7');
+  });
+
+  test('the look of a candidate: ダイコク of Limited_1 (pattern, colours, head, body, level, equipment)', async () => {
+    const pool = (await lanaiCatchPools(session))[0]!;
+    const look = lanaiCatchDenpaLook(session, pool.table, 0);
+    expect([look.pattern, look.colors, look.headRow, look.bodyRow]).toEqual([4, [0x21, 3], 14, 19]);
+    expect(look.appearance.level).toBe(48);
+    expect(look.appearance.antennaGroup).toBe(4);
+    expect(look.equipment.map((i) => i.id >>> 0)).toEqual([0x8000094f, 0x800009a1, 0x800009d1]); // 顔 だいこくのおめん, 背 たからぶね, 腕 うちでのこづち
+  });
+
+  test('editing a candidate goes to 1AC10000, and the page shows its editor', async () => {
+    const s = await LanaiSession.open(
+      await openImages([Bun.file(LANAI_BASE), Bun.file(LANAI_UPDATE)], (f) => (f as { name?: string }).name ?? ''),
+    );
+    const data = await loadLanaiEvents(s);
+    const t = data.pools[0]!.table;
+    s.setText(t, 1, CATCH_NAME, 'テスト');
+    t.setU8(1, CATCH_WEIGHT, 3);
+    s.edited();
+    expect(s.plain(t, 1, 'name')).toBe('テスト');
+    expect(s.modFiles().has('1AC10000')).toBe(true);
+    const html = renderToString(createElement(LanaiEventView, { session: s, data, arg: 'catch.1.1' }));
+    expect(html).toContain('テスト');
+    expect(html).toContain('装備');
+    expect(html).toContain('#/events/catch.1.0');
+    // weights 1 + 3 + 1 × 4: the edited one is first 3/8
+    expect(html).toContain('37.5%');
   });
 });

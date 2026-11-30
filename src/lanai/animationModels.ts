@@ -413,11 +413,11 @@ function tinted(materials: CgfxMaterial[], tint: readonly number[][]): CgfxMater
   }));
 }
 
-const denpaSets = new WeakMap<LanaiSession, { revision: number; sets: Map<number, Promise<TilesetModels>> }>();
-/** The model of DenpaCustom row `custom` (-1: the sample), read once per session revision. */
-function denpaModel(session: LanaiSession, custom: number): ModelRef {
+const denpaSets = new WeakMap<LanaiSession, { revision: number; sets: Map<string, Promise<TilesetModels>> }>();
+/** The model of the look `look()` gives under `key`, read once per session revision. */
+function denpaLookModel(session: LanaiSession, key: string, name: () => string, look: () => LanaiDenpaLook): ModelRef {
   return {
-    key: `lanai-denpa/${sessionKey(session)}/${custom < 0 ? 'sample' : custom}`,
+    key: `lanai-denpa/${sessionKey(session)}/${key}`,
     load: async () => {
       let cached = denpaSets.get(session);
       if (!cached || cached.revision !== session.revision) {
@@ -425,18 +425,47 @@ function denpaModel(session: LanaiSession, custom: number): ModelRef {
         denpaSets.set(session, cached);
       }
       const sets = cached.sets;
-      let promise = sets.get(custom);
+      let promise = sets.get(key);
       if (!promise) {
-        const name = custom < 0 ? 'denpa/sample' : `denpa/${lanaiDenpaCustomName(session, custom) || custom}`;
-        promise = denpaSet(session, custom < 0 ? SAMPLE_LOOK : lanaiDenpaCustomLook(session, custom), name);
-        sets.set(custom, promise);
+        promise = denpaSet(session, look(), `denpa/${name()}`);
+        sets.set(key, promise);
         promise.catch(() => {
-          if (sets.get(custom) === promise) sets.delete(custom);
+          if (sets.get(key) === promise) sets.delete(key);
         });
       }
       return { set: await promise, hash: 0 };
     },
   };
+}
+
+/** The model of DenpaCustom row `custom` (-1: the sample). */
+function denpaModel(session: LanaiSession, custom: number): ModelRef {
+  return custom < 0
+    ? denpaLookModel(
+        session,
+        'sample',
+        () => 'sample',
+        () => SAMPLE_LOOK,
+      )
+    : denpaLookModel(
+        session,
+        String(custom),
+        () => lanaiDenpaCustomName(session, custom) || String(custom),
+        () => lanaiDenpaCustomLook(session, custom),
+      );
+}
+
+/**
+ * A Denpa person of another table's look (a イベントキャッチ candidate, catchDenpa.ts): `key` names it among the
+ * session's models (its model is read again after each edit, as the session's revision changes).
+ */
+export function lanaiDenpaLookModel(
+  session: LanaiSession,
+  key: string,
+  name: string,
+  look: () => LanaiDenpaLook,
+): ModelRef {
+  return denpaLookModel(session, key, () => name, look);
 }
 
 /** The name of a DenpaCustom row ("かしたろう"), '' when the row is not there. */

@@ -13,12 +13,12 @@ import type { LanaiTable } from './table';
 
 /** The EquipInfo table of each slot, by the item kind's high nibble (FUN_002CE478). */
 export const LANAI_EQUIP_SLOTS: Record<number, { file: string; label: string }> = {
-  0x90: { file: 'equipInfo_neck', label: '首' },
-  0xa0: { file: 'equipInfo_hand', label: '手' },
-  0xb0: { file: 'equipInfo_foot', label: '足' },
-  0xc0: { file: 'equipInfo_back', label: '背中' },
-  0xd0: { file: 'equipInfo_cloth', label: 'ふく' },
   0x80: { file: 'equipInfo_face', label: '顔' },
+  0x90: { file: 'equipInfo_neck', label: '首' },
+  0xc0: { file: 'equipInfo_back', label: '背' },
+  0xa0: { file: 'equipInfo_hand', label: '腕' },
+  0xb0: { file: 'equipInfo_foot', label: '脚' },
+  0xd0: { file: 'equipInfo_cloth', label: '服' },
 };
 
 export const isLanaiEquipment = (kind: number): boolean => (kind & 0xf0) in LANAI_EQUIP_SLOTS;

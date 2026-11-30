@@ -20,19 +20,26 @@ import { lanaiEquipRow } from './equipment';
 import { lanaiItemBody, lanaiItems, textureOnlyKind, type LanaiItem } from './items';
 import type { LanaiSession } from './session';
 
-/** DenpaCustom fields of the worn equipment (head, neck, hands, feet, back, clothes). */
+/** DenpaCustom fields of the worn equipment (顔, 首, 腕, 脚, 背, 服). */
 export const LANAI_DENPA_EQUIP_FIELDS = [0x18, 0x1c, 0x20, 0x24, 0x28, 0x2c] as const;
 
 /** The item kind of glasses (a cell of the face, not a model). */
 export const LANAI_GLASSES = 0x82;
 
-/** The items a DenpaCustom row wears (empty fields and IDs that are no item are left out). */
-export function lanaiDenpaEquipment(session: LanaiSession, row: Uint8Array): LanaiItem[] {
+/**
+ * The items a DenpaCustom row wears (empty fields and IDs that are no item are left out); `fields` for another table's
+ * fields of the same slots (LotRareDenpa +0x30〜, catchDenpa.ts).
+ */
+export function lanaiDenpaEquipment(
+  session: LanaiSession,
+  row: Uint8Array,
+  fields: readonly number[] = LANAI_DENPA_EQUIP_FIELDS,
+): LanaiItem[] {
   const data = session.need('ItemData');
   // lanaiItems leaves out the rows without ItemDataCore, so its index is not the row
   const byRow = new Map(lanaiItems(session).map((it) => [it.row, it]));
   const out: LanaiItem[] = [];
-  for (const o of LANAI_DENPA_EQUIP_FIELDS) {
+  for (const o of fields) {
     const r = data.find(u32(row, o));
     const it = r > 0 ? byRow.get(r) : undefined;
     if (it) out.push(it);

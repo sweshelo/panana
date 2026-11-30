@@ -5,12 +5,15 @@
 import { useRef, type ReactNode } from 'react';
 import { Count, useActiveRow, useScrollTop } from '../ui/book';
 import { InfoTip } from '../ui/InfoTip';
+import { Photo } from '../ui/Photo';
 import { useAsync } from '../ui/useAsync';
 import { hex8, u32 } from '../util/bytes';
 import { conditionLabel, rewardLabel, rowKindLabel, type RewardRow } from './codes';
 import { lanaiCodeHref } from './CodePage';
 import {
+  DENPA_WEIGHT,
   EVENT_CATCH,
+  EVENT_CATCH_ARCHIVE,
   EVENT_FEATURES,
   EVENT_SHOP_TABLE,
   lanaiCatchPools,
@@ -23,7 +26,10 @@ import {
   type LanaiEventBundle,
   type LanaiEventShop,
 } from './events';
+import { CatchDenpaEditor } from './CatchDenpaEditor';
+import { lanaiCatchDenpaModel } from './catchDenpa';
 import { lanaiItemHref, lanaiShopHref } from './hrefs';
+import { useLanaiRevision } from './MonsterEditor';
 import type { LanaiSession } from './session';
 import { isRowId } from './table';
 import { lanaiShopConditionText, SHOP_PRICE } from './shops';
@@ -31,6 +37,8 @@ import { lanaiShopConditionText, SHOP_PRICE } from './shops';
 export const lanaiEventHref = (b: Pick<LanaiEventBundle, 'table' | 'rows'>): string =>
   `#/events/${b.table}.${b.rows[0]!.row}`;
 export const lanaiEventShopHref = (row: number): string => `#/events/shop.${row}`;
+/** A catch pool (lotRareDenpa_Limited_<season>) and one of its candidates (its editor). */
+export const lanaiCatchHref = (season: number, row = 0): string => `#/events/catch.${season}.${row}`;
 
 const hx = (n: number): string => `0x${n.toString(16).toUpperCase()}`;
 const featureName = (f: number): string => EVENT_FEATURES[f] ?? `機能 ${hx(f)}`;
@@ -80,9 +88,11 @@ export function LanaiEventView({
   useScrollTop(detail, key);
   const shopMatch = /^shop\.(\d+)$/.exec(key);
   const shop = shopMatch ? data.shops.find((s) => s.row === Number(shopMatch[1])) : undefined;
-  const bundle = shop
-    ? undefined
-    : (data.bundles.find((b) => lanaiEventHref(b) === `#/events/${key}`) ?? data.bundles[0]);
+  const catchMatch = /^catch\.(\d+)(?:\.(\d+))?$/.exec(key);
+  const pool = catchMatch ? data.pools.find((p) => p.season === Number(catchMatch[1])) : undefined;
+  const catchRow = pool ? Math.min(Number(catchMatch![2] ?? 0), pool.table.rows - 1) : 0;
+  const bundle =
+    shop || pool ? undefined : (data.bundles.find((b) => lanaiEventHref(b) === `#/events/${key}`) ?? data.bundles[0]);
   return (
     <div className="book">
       <div className="book-side">
@@ -128,16 +138,37 @@ export function LanaiEventView({
               ))}
             </tbody>
           </table>
+          <h4>{`キャッチの候補表 (${EVENT_CATCH_ARCHIVE})`}</h4>
+          <table className="book-table">
+            <tbody>
+              {data.pools.map((p) => (
+                <tr
+                  key={p.file}
+                  className={p === pool ? 'active' : ''}
+                  onClick={() => (location.hash = lanaiCatchHref(p.season))}
+                >
+                  <td className="num muted">{p.season}</td>
+                  <td className="msg-cell">{p.file}</td>
+                  <td className="num muted">{`${p.table.rows} 人`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
       <div className="book-detail event-page" ref={detail}>
         <h2>イベントキャッチ・イベントショップ</h2>
         <p className="muted small">
-          季節のイベントの開催条件 (チェックインの表)、キャッチできる電波人間、イベントショップの品物 (読むだけ)。
-          開催の判定のしくみは一部が推定です。
+          季節のイベントの開催条件 (チェックインの表)、キャッチできる電波人間、イベントショップの品物。キャッチの候補は
+          候補表から編集できます (ほかは読むだけ)。開催の判定のしくみは一部が推定です。
         </p>
         {shop ? (
           <ShopDetail session={session} shop={shop} />
+        ) : pool ? (
+          <>
+            <PoolSection session={session} pool={pool} selected={catchRow} />
+            <CatchDenpaEditor session={session} file={pool.file} t={pool.table} row={catchRow} />
+          </>
         ) : bundle ? (
           <BundleDetail session={session} data={data} b={bundle} />
         ) : (
@@ -215,7 +246,7 @@ function BundleDetail({
             </div>
           ))}
       </section>
-      {pool && b.pool && <PoolSection pool={pool} pick={b.pool.row} />}
+      {pool && b.pool && <PoolSection session={session} pool={pool} pick={b.pool.row} />}
       {b.opens.includes(EVENT_CATCH) && !pool && (
         <p className="muted small">
           {b.pool
@@ -252,8 +283,23 @@ function RowLine({ session, table, r }: { session: LanaiSession; table: string; 
   );
 }
 
-function PoolSection({ pool, pick }: { pool: LanaiCatchPool; pick: RewardRow }): ReactNode {
-  const total = pool.denpa.reduce((n, d) => n + d.weight, 0);
+function PoolSection({
+  session,
+  pool,
+  pick,
+  selected,
+}: {
+  session: LanaiSession;
+  pool: LanaiCatchPool;
+  /** The CheckinDeliVersion row that picks it (in a bundle). */
+  pick?: RewardRow;
+  /** The candidate being edited. */
+  selected?: number;
+}): ReactNode {
+  useLanaiRevision(session);
+  const t = pool.table;
+  const rows = Array.from({ length: t.rows }, (_, row) => row);
+  const total = rows.reduce((n, r) => n + t.u8(r, DENPA_WEIGHT), 0);
   return (
     <section>
       <h3 className="with-info">
@@ -261,15 +307,19 @@ function PoolSection({ pool, pick }: { pool: LanaiCatchPool; pick: RewardRow }):
         <InfoTip text={DRAW_HELP} />
       </h3>
       <p className="muted small">
-        {`1AC10000 のエントリ ${hex8(pool.entry)} (LotRareDenpa、${pool.denpa.length} 行 × 0x${pool.table.rowSize.toString(16)})。`}
-        <a href={lanaiCodeHref('CheckinDeliVersion', pick.row)}>{`CheckinDeliVersion 行 ${pick.row}`}</a>
-        {' が選びます。'}
+        {`1AC10000 のエントリ ${hex8(pool.entry)} (LotRareDenpa、${t.rows} 行 × 0x${t.rowSize.toString(16)})。`}
+        {pick && (
+          <>
+            <a href={lanaiCodeHref('CheckinDeliVersion', pick.row)}>{`CheckinDeliVersion 行 ${pick.row}`}</a>
+            {' が選びます。'}
+          </>
+        )}
       </p>
       <table className="small">
         <thead>
           <tr>
             <th>行</th>
-            <th>行 ID</th>
+            <th />
             <th>名前</th>
             <th>声</th>
             <th>重み</th>
@@ -277,16 +327,24 @@ function PoolSection({ pool, pick }: { pool: LanaiCatchPool; pick: RewardRow }):
           </tr>
         </thead>
         <tbody>
-          {pool.denpa.map((d) => (
-            <tr key={d.row}>
-              <td className="num muted">{d.row}</td>
-              <td className="mono muted">{hex8(d.id)}</td>
-              <td>{d.name}</td>
-              <td className="muted">{d.voice}</td>
-              <td className="num">{d.weight}</td>
-              <td className="num muted">{total ? `${((d.weight / total) * 100).toFixed(1)}%` : '—'}</td>
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const name = session.plain(t, row, 'name');
+            const weight = t.u8(row, DENPA_WEIGHT);
+            return (
+              <tr key={row} className={row === selected ? 'active' : ''}>
+                <td className="num muted">{row}</td>
+                <td>
+                  <Photo model={lanaiCatchDenpaModel(session, pool.file, t, row)} title={name} />
+                </td>
+                <td>
+                  <a href={lanaiCatchHref(pool.season, row)}>{name || '(名前なし)'}</a>
+                </td>
+                <td className="muted">{session.plain(t, row, 'voice')}</td>
+                <td className="num">{weight}</td>
+                <td className="num muted">{total ? `${((weight / total) * 100).toFixed(1)}%` : '—'}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </section>
