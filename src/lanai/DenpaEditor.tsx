@@ -27,8 +27,10 @@ import {
 import {
   colorName,
   colorSwatch,
+  DenpaAntennaPicker,
   DenpaColorPicker,
   DenpaEquipPicker,
+  DenpaFacePicker,
   DenpaLookPicker,
   DenpaSwatchPicker,
   Swatch,
@@ -46,6 +48,7 @@ import {
   type DenpaFaceField,
   type LanaiDenpaSource,
 } from './denpaSources';
+import { AntennaGroupIcon, AntennaIcon, FacePartImage, isDenpaFacePart } from './denpaImages';
 import { lanaiItemHref } from './hrefs';
 import { useLanaiRevision } from './MonsterEditor';
 import { lanaiItemEntry } from './pickers';
@@ -85,6 +88,7 @@ export function DenpaEditor({
 }): ReactNode {
   useLanaiRevision(session);
   const [picking, setPicking] = useState<Picking | null>(null);
+  const [bare, setBare] = useState(false);
   // the viewer is a WebGL canvas: made in the browser only (not when the page is rendered to a string)
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -149,8 +153,11 @@ export function DenpaEditor({
     />
   );
 
-  const base = lanaiDenpaSourceLook(session, src, row);
-  const keyBase = `${src.key}/${row}`;
+  const worn = lanaiDenpaSourceLook(session, src, row);
+  // the preview (and the photos of the pickers) without the equipment: the glasses are a cell of the face, the clothes
+  // a texture of the body (denpaEquipment.ts)
+  const base: LanaiDenpaLook = bare ? { ...worn, equipment: [], appearance: { ...worn.appearance, glasses: 0 } } : worn;
+  const keyBase = `${src.key}/${row}${bare ? '/bare' : ''}`;
   const colors = session.need('ColorData');
   const heads = session.need('HeadData');
   const patterns = session.need('BodyPattern');
@@ -199,11 +206,17 @@ export function DenpaEditor({
     ...(field.part === 'body' ? { bodyRow: faceValue(field, v) } : {}),
     appearance: { ...base.appearance, [field.part]: faceValue(field, v) },
   });
-  const antennaLook = (g: number): LanaiDenpaLook => ({
-    ...base,
-    appearance: { ...base.appearance, antennaGroup: g },
-    antennaSkill: lanaiAntennaSkill(session, g, level),
-  });
+  /** The skills the group grows and the level of each (AntennaGroup +0x04 + 4k, +0x22 + 2(k − 1); lanaiAntennaSkill). */
+  const antennaSteps = (g: number): { skill: number; level: number }[] => {
+    const sk = session.need('SkillData');
+    if (g <= 0 || g >= ag.rows) return [];
+    const out: { skill: number; level: number }[] = [];
+    for (let k = 1; k <= 6; k++) {
+      const skill = sk.find(ag.u32(g, 4 * k));
+      if (skill > 1 && !out.some((x) => x.skill === skill)) out.push({ skill, level: ag.u16(g, 0x22 + 2 * (k - 1)) });
+    }
+    return out;
+  };
   const bodies = session.need('BodyData');
   /** BodyData +0x00 / +0x04 / +0x08: the head's scale, the body's height and width (naauao lanai/denpa-look.md). */
   const bodyScales = (r: number): string | undefined => {
@@ -293,6 +306,22 @@ export function DenpaEditor({
               onClose={close}
             />
           );
+        if (isDenpaFacePart(field.part))
+          return (
+            <DenpaFacePicker
+              session={session}
+              title={`${field.label}を選ぶ`}
+              part={field.part}
+              count={n}
+              first={first}
+              skin={base.appearance.skinColor}
+              hair={base.appearance.hairColor}
+              current={t.u8(row, field.at)}
+              choices={choices}
+              onPick={write}
+              onClose={close}
+            />
+          );
         return (
           <DenpaLookPicker
             session={session}
@@ -313,16 +342,8 @@ export function DenpaEditor({
       }
       case 'antenna':
         return (
-          <DenpaLookPicker
+          <DenpaAntennaPicker
             session={session}
-            title={`アンテナを選ぶ (レベル ${level} の姿)`}
-            keyBase={`${keyBase}/antenna/${level}`}
-            values={Array.from({ length: ag.rows }, (_, g) => ({
-              value: g,
-              name: `グループ ${g}`,
-              sub: lanaiAntennaGroupLabel(session, g),
-            }))}
-            vary={antennaLook}
             current={t.u16(row, f.antenna)}
             onPick={(g) => done(() => t.setU16(row, f.antenna, g))}
             onClose={close}
@@ -364,7 +385,22 @@ export function DenpaEditor({
   return (
     <section className="denpa-editor">
       <h3>{`${name || '(名前なし)'} (${src.file} 行 ${row}、${hex8(t.rowId(row))})`}</h3>
-      <div>{mounted && <ModelView model={lanaiDenpaSourceModel(session, src, row)} name={name || src.file} />}</div>
+      <div>
+        {mounted && (
+          <ModelView
+            model={
+              bare
+                ? lanaiDenpaVariantModel(session, `${keyBase}/preview`, name || src.file, () => base)
+                : lanaiDenpaSourceModel(session, src, row)
+            }
+            name={name || src.file}
+          />
+        )}
+      </div>
+      <label className="small">
+        <input type="checkbox" checked={bare} onChange={(e) => setBare(e.target.checked)} />
+        装備を外して表示 (プレビューだけ。データは変えません)
+      </label>
       <table className="small">
         <tbody>
           {f.strings.map((s) => (
@@ -435,12 +471,24 @@ export function DenpaEditor({
             <td className="muted">アンテナ</td>
             <td>
               {pickButton(
-                variantPhoto(`antenna/${groupNow}/${level}`, () => antennaLook(groupNow)),
+                <AntennaGroupIcon session={session} group={groupNow} />,
                 `${groupNow}: ${lanaiAntennaGroupLabel(session, groupNow)}`,
                 () => setPicking({ kind: 'antenna' }),
                 ed(f.antenna, 2),
                 `AntennaGroup ${hx(f.antenna)}`,
               )}
+              <span className="denpa-steps">
+                {antennaSteps(groupNow).map((x) => (
+                  <span
+                    key={x.skill}
+                    className={x.skill === lanaiAntennaSkill(session, groupNow, level) ? 'current' : undefined}
+                    title={`${session.plain(session.need('SkillData'), x.skill, 'name')} (レベル ${x.level} から)`}
+                  >
+                    <AntennaIcon session={session} skill={x.skill} />
+                    <span className="muted">{`Lv${x.level}`}</span>
+                  </span>
+                ))}
+              </span>
             </td>
           </tr>
           <tr>
@@ -508,6 +556,18 @@ export function DenpaEditor({
           const v = t.u8(row, field.at);
           const icon = field.colors ? (
             <Swatch rgb={(field.colors === 'skin' ? DENPA_SKIN_COLORS : DENPA_HAIR_COLORS)[v - 1] ?? null} />
+          ) : isDenpaFacePart(field.part) ? (
+            lot && v === 0 && !field.zeroBased ? (
+              <span className="photo item-badge item-kind-0">—</span>
+            ) : (
+              <FacePartImage
+                session={session}
+                part={field.part}
+                value={faceValue(field, v)}
+                skin={base.appearance.skinColor}
+                hair={base.appearance.hairColor}
+              />
+            )
           ) : (
             variantPhoto(`face/${field.at}/${v}`, () => faceLook(field, v))
           );

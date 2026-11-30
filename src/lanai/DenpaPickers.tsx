@@ -1,10 +1,11 @@
 // The <dialog>s the Denpa editor (DenpaEditor.tsx) picks a look with: colours as swatches (ColorData, the skin's and
-// the hair's), the rest (pattern, head, body, face parts, antenna) as photos of the person with that one value
-// changed, and the equipment of a slot from the items of the slot's kinds only.
+// the hair's), the face parts and the antennas as pictures cut from their textures (denpaImages.tsx), the rest (pattern,
+// head, body) as photos of the person with that one value changed, and the equipment of a slot from the items of the slot's kinds only.
 import { type ReactNode } from 'react';
 import { GridPicker, type GridEntry, type PickerChoice } from '../ui/GridPicker';
 import { Photo } from '../ui/Photo';
 import type { LanaiDenpaLook } from './animationModels';
+import { AntennaGroupIcon, antennaGroupSkills, FacePartImage, type DenpaFacePart } from './denpaImages';
 import { lanaiDenpaVariantModel } from './denpaSources';
 import { isLanaiEquipment } from './equipment';
 import { LANAI_ITEM_KINDS } from './items';
@@ -195,6 +196,80 @@ export function DenpaEquipPicker({
       current={current}
       title={`${label}の装備を選ぶ`}
       kinds={slotKinds(slot)}
+      onPick={onPick}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Picks a face part from its pictures (`first` the value of the first cell: 1 for the one-based fields, 0 the hair). */
+export function DenpaFacePicker({
+  session,
+  title,
+  part,
+  count,
+  first,
+  skin,
+  hair,
+  current,
+  choices = [],
+  onPick,
+  onClose,
+}: {
+  session: LanaiSession;
+  title: string;
+  part: DenpaFacePart;
+  count: number;
+  first: number;
+  /** The skin and hair colours the pictures are drawn with (zero-based). */
+  skin: number;
+  hair: number;
+  current: number;
+  choices?: PickerChoice[];
+  onPick: (value: number) => void;
+  onClose: () => void;
+}): ReactNode {
+  const entries: GridEntry[] = Array.from({ length: count }, (_, i) => ({
+    id: i + first,
+    name: String(i + first),
+    icon: <FacePartImage session={session} part={part} value={i} skin={skin} hair={hair} large />,
+  }));
+  return (
+    <GridPicker title={title} entries={entries} current={current} choices={choices} onPick={onPick} onClose={onClose} />
+  );
+}
+
+/** Picks an AntennaGroup row from the icon of the skill it grows last, with the names of its skills. */
+export function DenpaAntennaPicker({
+  session,
+  current,
+  onPick,
+  onClose,
+}: {
+  session: LanaiSession;
+  current: number;
+  onPick: (group: number) => void;
+  onClose: () => void;
+}): ReactNode {
+  const ag = session.need('AntennaGroup');
+  const sk = session.need('SkillData');
+  const entries: GridEntry[] = Array.from({ length: ag.rows }, (_, g) => {
+    const names = antennaGroupSkills(session, g).map((s) => session.plain(sk, s, 'name'));
+    return {
+      id: g,
+      name: g ? `グループ ${g}` : 'アンテナなし',
+      sub: names.join('\n') || undefined,
+      keywords: names.join(' '),
+      icon: <AntennaGroupIcon session={session} group={g} large />,
+    };
+  });
+  return (
+    <GridPicker
+      title="アンテナを選ぶ"
+      entries={entries}
+      current={current}
+      wide
+      placeholder="スキルの名前か番号で絞り込み"
       onPick={onPick}
       onClose={onClose}
     />

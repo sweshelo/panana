@@ -3714,3 +3714,28 @@ dialog.stage-editor > .picker-head h2 {
 .denpa-target input[type='number'] {
   width: 64px;
 }
+.denpa-image {
+  background: transparent;
+}
+.denpa-image img {
+  object-fit: contain;
+  image-rendering: auto;
+}
+.denpa-steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+.denpa-steps > span {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 10px;
+  padding: 1px;
+  border-radius: 4px;
+}
+.denpa-steps > span.current {
+  outline: 1px solid var(--accent);
+}

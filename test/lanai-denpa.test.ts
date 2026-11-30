@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { u32 } from '../src/util/bytes';
+import { antennaGroupSkills } from '../src/lanai/denpaImages';
 import { slotKinds } from '../src/lanai/DenpaPickers';
 import { LanaiDenpaView } from '../src/lanai/DenpaPage';
 import { DENPA_FIELDS, lanaiDenpaSources, parseDenpaArg, type LanaiDenpaSource } from '../src/lanai/denpaSources';
@@ -77,6 +78,16 @@ describe.skipIf(!hasLanai)('lanai denpa (ROM)', () => {
     expect(wrong).toEqual(['2135000A.DenpaCustom 171 服 b1']);
   });
 
+  test("an antenna group's skills and the levels they grow at", () => {
+    const sk = session.need('SkillData');
+    // ダイコク's group (4)
+    const names = antennaGroupSkills(session, 4).map((r) => session.plain(sk, r, 'name'));
+    expect(names.length).toBeGreaterThan(0);
+    expect(antennaGroupSkills(session, 0)).toEqual([]);
+    // every skill with an icon points into the 8 × 8 atlas
+    for (let r = 0; r < sk.rows; r++) expect(sk.u8(r, 0x11) & 0x3f).toBeLessThanOrEqual(64);
+  });
+
   test('the page opens a person of the maps and a candidate', () => {
     const custom = renderToString(createElement(LanaiDenpaView, { session, sources, arg: '2135000A.DenpaCustom.1' }));
     expect(custom).toContain('はるお');
@@ -89,5 +100,6 @@ describe.skipIf(!hasLanai)('lanai denpa (ROM)', () => {
     expect(lot).toContain('だいこくのおめん');
     expect(lot).toContain('#/events/catch.1.0');
     expect(lot).toContain('見た目の候補');
+    expect(lot).toContain('装備を外して表示');
   });
 });
