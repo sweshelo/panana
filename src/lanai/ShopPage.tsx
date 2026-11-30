@@ -32,14 +32,13 @@ import {
   lanaiSharedCounterUses,
   lanaiInSlotPool,
   lanaiSetSlotPool,
+  lanaiShopConditionText,
   lanaiShopItemRow,
   lanaiShops,
   lanaiShopSlotItems,
   lanaiShopSlotKind,
   lanaiSlotKindItems,
   SHOP_COND,
-  SHOP_COND_NUMBER,
-  SHOP_COND_VALUE,
   SHOP_LIMIT,
   SHOP_PRICE,
   SHOP_SHARED_COUNTER,
@@ -79,28 +78,6 @@ const SLOT_KINDS = Object.keys(LANAI_ITEM_KINDS)
   .map(Number)
   .filter((k) => k !== 0x56);
 
-/** A display condition (ShopItem +0x10 / +0x08 / +0x0C), as words. */
-function conditionText(b: Uint8Array): string {
-  const type = b[SHOP_COND]!;
-  const n = u32(b, SHOP_COND_NUMBER);
-  const v = u32(b, SHOP_COND_VALUE);
-  switch (type) {
-    case 0:
-      return '';
-    case 1:
-      return `フラグ ${n} が立っている`;
-    case 2:
-      return `フラグ ${n} が立っていない`;
-    case 3:
-      return `スイッチ ${n} が真 (推定)`;
-    case 4:
-      return `スイッチ ${n} が偽 (推定)`;
-    case 5:
-      return `値 ${n} が ${v}`;
-    default:
-      return `種類 0x${type.toString(16)} (${n}, ${v}) 未解析`;
-  }
-}
 const CLERK_HELP =
   '動作の型 0x80000032 (店の人) と 0x80000033 (範囲に入ると店) の EventObject の行。台詞のあと、引数 2 が名指す店 (このコンテンツの Shop の行番号か行 ID。ない行は行 0) を開きます。マップのページの「動作・報酬」の引数 2 で店を選べます。';
 const ADD_HELP =
@@ -335,7 +312,7 @@ function ShopList({
             {
               head: '陳列の条件',
               className: 'muted small',
-              cell: (r: LanaiShopRow) => <span title={COND_HELP}>{conditionText(r.bytes)}</span>,
+              cell: (r: LanaiShopRow) => <span title={COND_HELP}>{lanaiShopConditionText(r.bytes)}</span>,
             },
           ]
         : []),

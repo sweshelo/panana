@@ -25,6 +25,7 @@ import { RomfsPage } from '../romfs/RomfsPage';
 import { BaseModButton } from './BaseModButton';
 import { PageShell } from './PageShell';
 import { LanaiDistributionPage } from '../lanai/DistributionPage';
+import { LanaiEventPage } from '../lanai/EventPage';
 import { useLocalStatus } from '../lanai/localServer';
 
 export const LANAI_PAGES = [
@@ -39,6 +40,7 @@ export const LANAI_PAGES = [
   ['items', 'アイテム'],
   ['actions', 'アクション'],
   ['shops', 'ショップ'],
+  ['events', 'イベント'],
   ['sounds', 'BGM・効果音'],
   ['codes', 'コード・配信'],
   ['romfs', 'RomFS'],
@@ -57,6 +59,7 @@ const TITLES: Record<LanaiPage, string> = {
   items: 'アイテム',
   actions: 'アクション',
   shops: 'ショップ',
+  events: 'イベントキャッチ・イベントショップ',
   sounds: 'BGM・効果音',
   codes: 'コード入力・チェックイン',
   romfs: 'RomFS',
@@ -178,6 +181,8 @@ export function LanaiShell({
           <LanaiActionPage session={session} arg={a} />
         ) : id === 'shops' ? (
           <LanaiShopPage session={session} arg={a} />
+        ) : id === 'events' ? (
+          <LanaiEventPage session={session} arg={a} />
         ) : id === 'sounds' ? (
           <LanaiSoundPage session={session} arg={a} />
         ) : id === 'codes' ? (
