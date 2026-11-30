@@ -1306,8 +1306,8 @@ export class LanaiMapView {
 
 /**
  * The tiles as the game's minimap shows them (kahara's "ミニマップ風", editor/minimap.ts): rooms, corridors, walls and
- * entrances from the openings of the tiles (the automatic brush's profile). Maps the profile does not cover (indoor
- * tiles) are drawn as one floor with walls where no tile is next to it.
+ * entrances from the openings of the tiles (the automatic brush's profile, outdoor or indoor). Maps without a profile
+ * (the world map) are drawn as one floor with walls where no tile is next to it.
  */
 function drawLanaiMinimap(g: CanvasRenderingContext2D, s: number, doc: MapDoc, profile: AutoProfile | undefined): void {
   if (profile) {

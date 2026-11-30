@@ -28,3 +28,27 @@ export const KAHARA_AUTO: AutoProfile = {
  * diagonals. Kind 6 (a floor that is never turned) and 33 (empty) are not parts: the brush keeps them as they are.
  */
 export const LANAI_AUTO: AutoProfile = KAHARA_AUTO;
+
+/** RPG FREE! indoor parts (maps with a tile of kind 15〜27). Checked against the 46 indoor maps of the ROM
+ * (test/lanai-autotile.test.ts): every one is a filled rectangle without corridors, and each part's neighbours fill
+ * its wide edges for all placed tiles and under no other turn (the floors under every turn). The standard parts are
+ * the corner 15, the wall 16 and the floor 27, facing like outdoor 14 / 7 / 5; the brush only places those (they come
+ * first, so they win every tie). The rest are kept as terrain so the brush leaves them in place: 18 the exit door
+ * (its narrow side leads off the map, so it never has a neighbour), 17 a wall with a partition, 22 / 23 / 24 / 26
+ * floors with partitions. There is no inward corner (L-shaped rooms get floor there) and no corridor.
+ * 29 (a Boutique wall) is not in every indoor tileset and 19〜21 / 25 are never placed: not parts.
+ */
+export const LANAI_INDOOR_AUTO: AutoProfile = {
+  isolated: 27,
+  parts: [
+    { kind: 27, wide: 15, narrow: 0, variation: 'floor' },
+    { kind: 16, wide: 14, narrow: 0, variation: 'edge' },
+    { kind: 15, wide: 6, narrow: 0, variation: 'corner' },
+    { kind: 17, wide: 14, narrow: 0 },
+    { kind: 18, wide: 14, narrow: 1 },
+    { kind: 22, wide: 15, narrow: 0 },
+    { kind: 23, wide: 15, narrow: 0 },
+    { kind: 24, wide: 15, narrow: 0 },
+    { kind: 26, wide: 15, narrow: 0 },
+  ],
+};

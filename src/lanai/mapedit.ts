@@ -9,7 +9,8 @@
 // like the map (it is one of the content's tables of the session).
 import { MapEditState, GRID, tileAt, type Issue, type Selection } from '../editor/model';
 import type { AutoProfile } from '../editor/autotile';
-import { LANAI_AUTO } from '../game/autotile';
+import { LANAI_AUTO, LANAI_INDOOR_AUTO } from '../game/autotile';
+import { isIndoor } from '../game/objects';
 import { LANAI_ROT_CODEC, letterIndex, recCellPos, setRecCellPos, type MapDoc, type Rec } from '../game/sections';
 import { f32, hex8, u16, u32, w32, wf32 } from '../util/bytes';
 import {
@@ -360,14 +361,15 @@ export class LanaiEditState extends MapEditState<LanaiStamp, LanaiTables> {
     this.emit('map');
   }
 
-  /** The automatic brush on the outdoor / dungeon maps (not the world map, not maps with indoor tiles: map.md §6.1). */
+  /** The automatic brush (not on the world map): the indoor parts on maps with indoor tiles (map.md §6.1) and on maps
+   * whose tileset has only the indoor parts (a map just made indoor, before its first indoor tile), else the outdoor /
+   * dungeon parts. */
   override get mapTopology(): AutoProfile | undefined {
-    return this.info &&
-      !this.info.world &&
-      this.current &&
-      !this.current.tiles.some((t) => t.kind >= 15 && t.kind <= 27)
-      ? LANAI_AUTO
-      : undefined;
+    if (!this.info || this.info.world || !this.current) return undefined;
+    if (isIndoor(this.current)) return LANAI_INDOOR_AUTO;
+    const palette = this.autoPalette();
+    const covers = (profile: AutoProfile): boolean => profile.parts.every((p) => palette.has(p.kind));
+    return !covers(LANAI_AUTO) && covers(LANAI_INDOOR_AUTO) ? LANAI_INDOOR_AUTO : LANAI_AUTO;
   }
 
   protected override autoPalette(): ReadonlyMap<number, readonly number[]> {
