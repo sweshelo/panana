@@ -38,7 +38,7 @@ const web = (await files(dist))
   .map((p) => relative(dist, p).replaceAll('\\', '/'))
   .filter((p) => p !== 'wrangler.json' && !p.startsWith('.'));
 const baseline = join(root, 'server', 'assets', 'master-baseline.json');
-const patch = join(root, 'server', 'assets', 'lanai-cs.ips');
+const patch = join(root, 'server', 'assets', 'lanai-cs.3gx');
 const patchInfo = join(root, 'server', 'assets', 'lanai-cs.json');
 const rel = (p: string): string => `../${relative(root, p).replaceAll('\\', '/')}`;
 

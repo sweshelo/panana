@@ -281,7 +281,7 @@ export async function setup(options: { patch?: Uint8Array; patchInfo?: unknown }
   const packagesDir = join(directory, 'packages');
   const baselinePath = join(directory, 'master-baseline.json');
   const publishedDir = join(directory, 'published');
-  const patchPath = options.patch ? join(directory, 'lanai-cs.ips') : null;
+  const patchPath = options.patch ? join(directory, 'lanai-cs.3gx') : null;
   if (patchPath) await Bun.write(patchPath, options.patch!);
   const patchInfoPath = options.patchInfo !== undefined ? join(directory, 'lanai-cs.json') : null;
   if (patchInfoPath) await Bun.write(patchInfoPath, JSON.stringify(options.patchInfo));

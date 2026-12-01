@@ -1,21 +1,22 @@
-// The game's patch (code.ips with the custom stages) and its version, as the game asks for them to update itself.
+// The game's 3GX plugin (lanai-cs.3gx with the custom stages) and its version, as the game asks for them to update
+// itself.
 //
-// lanai-custom-stages' `bun 3ds/build.ts` writes the patch with its build ID baked into the code (lcs_build_id), and
-// build.json beside it. Panana bundles the patch as server/assets/lanai-cs.ips and that build's ID as lanai-cs.json:
-//   { "buildId": "3dd3168a", "sha256": "<of lanai-cs.ips>", "source": "lanai-custom-stages 3dd3168 (2026-11-25)" }
-// The sha256 ties the JSON to the IPS: when they disagree the version is unknown and the game is told nothing (it
-// would otherwise keep fetching a patch that is not the one it was told about).
+// lanai-custom-stages' `bun run build` writes 3ds/out/lanai-cs.3gx with its build ID baked into the code it writes
+// (lcs_build_id), and lanai-cs.json beside it. Panana bundles the two as server/assets/lanai-cs.3gx and lanai-cs.json:
+//   { "buildId": "b1ede8b3", "source": "lanai-custom-stages 4be8f95", "sha256": "<of lanai-cs.3gx>" }
+// The sha256 ties the JSON to the plugin: when they disagree the version is unknown and the game is told nothing (it
+// would otherwise keep fetching a plugin that is not the one it was told about).
 //
 // The game reads GET /api/patch.bin (16 bytes, little endian):
-//   +0 "LCSP"  +4 build ID  +8 size of the IPS  +12 FNV-1a (32 bit) of the IPS
-// and, when the build ID is not its own, GET /api/patch/code.ips, which it checks against the size and the FNV-1a
-// before writing it to the SD.
+//   +0 "LCSP"  +4 build ID  +8 size of the plugin  +12 FNV-1a (32 bit) of the plugin
+// and, when the build ID is not its own, GET /api/patch/lanai-cs.3gx, which it checks against the size and the
+// FNV-1a before writing it over SD:/luma/plugins/0004000000125D00/lanai-cs.3gx.
 
 export interface PatchInfo {
   /** The build ID the patch carries, 8 lowercase hex digits. */
   buildId: string;
   size: number;
-  /** FNV-1a (32 bit) of the IPS, what the game checks a download with. */
+  /** FNV-1a (32 bit) of the plugin, what the game checks a download with. */
   fnv1a: number;
   sha256: string;
   source: string | null;
@@ -33,18 +34,18 @@ export function fnv1a32(bytes: Uint8Array): number {
 export const sha256Hex = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 
 /** The patch's version from its JSON; null with the reason when it cannot be told. */
-export function patchInfo(ips: Uint8Array, json: unknown): { info: PatchInfo } | { error: string } {
+export function patchInfo(plugin: Uint8Array, json: unknown): { info: PatchInfo } | { error: string } {
   const j = json as { buildId?: unknown; sha256?: unknown; source?: unknown } | null;
   if (!j || typeof j.buildId !== 'string' || !/^[0-9a-f]{8}$/iu.test(j.buildId))
     return { error: 'lanai-cs.json の buildId は 16 進 8 桁にしてください。' };
-  const sha256 = sha256Hex(ips);
+  const sha256 = sha256Hex(plugin);
   if (typeof j.sha256 !== 'string' || j.sha256.toLowerCase() !== sha256)
-    return { error: 'lanai-cs.json の sha256 が lanai-cs.ips と合いません。' };
+    return { error: 'lanai-cs.json の sha256 が lanai-cs.3gx と合いません。' };
   return {
     info: {
       buildId: j.buildId.toLowerCase(),
-      size: ips.length,
-      fnv1a: fnv1a32(ips),
+      size: plugin.length,
+      fnv1a: fnv1a32(plugin),
       sha256,
       source: typeof j.source === 'string' ? j.source : null,
     },

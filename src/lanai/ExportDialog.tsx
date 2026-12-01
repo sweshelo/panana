@@ -230,15 +230,14 @@ function UwapoPanel({
       {local ? (
         <p className="small">
           このアプリが 3DS
-          へステージを配信します。配信の切り替え、ゲームに入力するアドレス、カスタムステージ用のパッチは{' '}
+          へステージを配信します。配信の切り替え、ゲームに入力するアドレス、カスタムステージ用のプラグインは{' '}
           <a href="#/distribution">配信</a> のページにあります。コードの MOD は配信では使えません。
         </p>
       ) : (
         <p className="small">
-          Luma3DS のパッチ機能でカスタムステージ用の MOD を有効にしている場合に使います。Uwapo サーバ
-          (lanai-custom-stages の web/) は自分で起動し、カスタムステージ用の MOD のパッチも Uwapo
-          から入手します。ゲームは SD の <code>lanai-cs</code> フォルダからステージを読み込みます。コードの MOD は Uwapo
-          では使えません。
+          カスタムステージ用の 3GX プラグイン (lanai-cs.3gx) を入れている場合に使います。Uwapo サーバ
+          (lanai-custom-stages の web/) は自分で起動し、プラグインも Uwapo から入手します。ゲームは SD の{' '}
+          <code>lanai-cs</code> フォルダからステージを読み込みます。コードの MOD は Uwapo では使えません。
         </p>
       )}
       <label className="small">
