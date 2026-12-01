@@ -55,7 +55,7 @@ describe('the game patch', () => {
     const view = new DataView(bin.buffer);
     expect(bin.length).toBe(16);
     expect(new TextDecoder().decode(bin.subarray(0, 4))).toBe('LCSP');
-    expect(view.getUint32(4, true)).toBe(0x3dd3168a);
+    expect(view.getUint32(4, true)).toBe(fnv1a32(PLUGIN)); // the plugin compares its own file's FNV-1a
     expect(view.getUint32(8, true)).toBe(PLUGIN.length);
     expect(view.getUint32(12, true)).toBe(fnv1a32(PLUGIN));
   });
@@ -63,7 +63,7 @@ describe('the game patch', () => {
   test('the distribution answers the update check and the patch', async () => {
     const { lan, request } = await distributing({ patch: PLUGIN, patchInfo: INFO });
     const bin = new Uint8Array(await (await lan('/api/patch.bin')).arrayBuffer());
-    expect(new DataView(bin.buffer).getUint32(4, true)).toBe(0x3dd3168a);
+    expect(new DataView(bin.buffer).getUint32(4, true)).toBe(fnv1a32(PLUGIN));
     const ips = await lan('/api/patch/lanai-cs.3gx');
     expect(ips.status).toBe(200);
     expect(ips.headers.get('content-disposition')).toBeNull();

@@ -9,7 +9,8 @@
 //
 // The game reads GET /api/patch.bin (16 bytes, little endian):
 //   +0 "LCSP"  +4 build ID  +8 size of the plugin  +12 FNV-1a (32 bit) of the plugin
-// and, when the build ID is not its own, GET /api/patch/lanai-cs.3gx, which it checks against the size and the
+// The build ID sent is the plugin's FNV-1a too (the JSON's buildId only names the build): the running plugin puts the
+// FNV-1a of its own file in the game's build ID, so a change of the plugin alone is offered. When it is not its own, GET /api/patch/lanai-cs.3gx, which it checks against the size and the
 // FNV-1a before writing it over SD:/luma/plugins/0004000000125D00/lanai-cs.3gx.
 
 export interface PatchInfo {
@@ -57,7 +58,9 @@ export function patchManifest(info: PatchInfo): Uint8Array {
   const out = new Uint8Array(16);
   const view = new DataView(out.buffer);
   out.set(new TextEncoder().encode(PATCH_MAGIC), 0);
-  view.setUint32(4, Number.parseInt(info.buildId, 16), true);
+  // The build ID the game compares: the FNV-1a of the plugin, as the running plugin writes its own file's over the
+  // runtime's lcs_build_id (lanai-custom-stages 3ds/plugin/sources/main.cpp), so any other plugin is offered.
+  view.setUint32(4, info.fnv1a, true);
   view.setUint32(8, info.size, true);
   view.setUint32(12, info.fnv1a, true);
   return out;
