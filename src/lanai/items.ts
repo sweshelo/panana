@@ -80,7 +80,7 @@ export const LANAI_ITEM_KINDS: Record<number, string> = {
   0x91: '首',
   0xa1: 'グラブ',
   0xa2: 'うでわ',
-  0xb1: '足',
+  0xb1: '脚',
   0xc1: 'マント',
   0xc2: 'はね',
   0xc3: 'ぶき・まきもの',

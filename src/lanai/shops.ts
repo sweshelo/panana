@@ -26,6 +26,12 @@ export const LANAI_SHOP_ARG = 8;
  * Shop row (FUN_001325DC); row 10 is not kept and a row above it is kept as the row modulo 10 (with that shop's counts).
  */
 export const LANAI_SHOP_SAVE_SHOPS = 10;
+/**
+ * Shop +0x0C: the clerk the shop's screen shows, a MapChara row of the content (as EventObject +0x5A). Every shop a range
+ * (範囲に入ると店) opens has its clerk's +0x5A here (45 of 45), as have the 33 clerks' shops (店の人) that are not 0; 0
+ * is MapChara row 0, which shows an empty Denpa person (seen in Azahar).
+ */
+export const LANAI_SHOP_CLERK_LOOK = 0x0c;
 export const LANAI_SHOP_TABLE = 'Shop';
 export const LANAI_SHOP_ITEM_TABLE = 'ShopItem';
 
@@ -431,4 +437,30 @@ export function lanaiSlotKindItems(session: LanaiSession, kind: number): LanaiIt
 /** The items a random slot of `kind` draws from: shown in shops (ItemDataCore +0x30 bit 0) and of the kind (0x55 = 0x56). */
 export function lanaiShopSlotItems(session: LanaiSession, kind: number): LanaiItem[] {
   return lanaiSlotKindItems(session, kind).filter((it) => lanaiInSlotPool(session, it));
+}
+
+/** A display condition (ShopItem +0x10 / +0x08 / +0x0C), as words. */
+export function lanaiShopConditionText(b: Uint8Array): string {
+  const type = b[SHOP_COND]!;
+  const n = u32(b, SHOP_COND_NUMBER);
+  const v = u32(b, SHOP_COND_VALUE);
+  switch (type) {
+    case 0:
+      return '';
+    case 1:
+      return `フラグ ${n} が立っている`;
+    case 2:
+      return `フラグ ${n} が立っていない`;
+    case 3:
+      return `スイッチ ${n} が真 (推定)`;
+    case 4:
+      return `スイッチ ${n} が偽 (推定)`;
+    case 5:
+      return `値 ${n} が ${v}`;
+    case 0x27:
+      // FUN_002FD440: content 24 (レッツ！フィッシング！) or 74 (釣りチャレンジ！) cleared (naauao lanai/events.md §3)
+      return '釣りのステージ (コンテンツ 24 か 74) をクリアしている';
+    default:
+      return `種類 0x${type.toString(16)} (${n}, ${v}) 未解析`;
+  }
 }

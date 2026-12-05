@@ -316,8 +316,9 @@ export async function checkStageScript(s: LanaiSession, c: LanaiContent, source:
       else if (!inRange(flag, STAGE_BIT_FLAGS))
         problems.push(`${what}: bit の変数が多すぎて入場の演出のフラグがとれません`);
       else {
-        intros[e.group] = { map: opening.map, flag, gate: opening.gate };
-        if (opening.note) notes.push(`${what}: ${opening.note}`);
+        // standing at the start point: the opening without a gate (the fade and the stage's name)
+        intros[e.group] = { map: opening.map, flag, gate: e.stand ? null : opening.gate };
+        if (opening.note && !e.stand) notes.push(`${what}: ${opening.note}`);
       }
     }
     if (!triggerHasRow(e.trigger)) continue;

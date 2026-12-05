@@ -8,7 +8,7 @@ const ok = {
   replaced: ['0123456789abcdef'],
   stages: [{ id: 'F00DCAFE', name: '島テスト', content: 127, pushed: true }],
   warnings: [],
-  mirrored: 'C:/Azahar/sdmc/lanai-cs',
+  mirrored: 'C:/Azahar/sdmc/uwapo',
   mirrorError: null,
 };
 

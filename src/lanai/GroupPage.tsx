@@ -8,6 +8,7 @@ import { RawBytes } from '../editor/fields';
 import { NumberInput, useScrollTop, useSticky } from '../ui/book';
 import { GroupListView } from '../ui/GroupDetail';
 import { Dialog } from '../ui/Dialog';
+import { lanaiGroupRemoveProblem, lanaiMonsterGroupRefs, removeLanaiMonsterGroup } from './groupRemove';
 import { CopyRemoveButtons, NewRecordButton, type CopySpec } from '../ui/RecordButtons';
 import { useAsync } from '../ui/useAsync';
 import { hex8 } from '../util/bytes';
@@ -284,10 +285,13 @@ export function LanaiGroupDetail({
           remove={
             added
               ? {
-                  used: uses.map((u) => (u.cells === 'map' ? u.map : `${u.map} (セル ${u.cells} 個)`)),
-                  why: g.row === t.rows - 1 ? undefined : '消せるのは最後に追加した群れだけです',
-                  remove: () => t.removeLastRow(),
-                  next: lanaiGroupHref(content.index, g.row - 1),
+                  used: [
+                    ...uses.map((u) => (u.cells === 'map' ? u.map : `${u.map} (セル ${u.cells} 個)`)),
+                    ...(lanaiMonsterGroupRefs(maps).get(g.row) ?? []),
+                  ],
+                  why: lanaiGroupRemoveProblem(maps, g.row) || undefined,
+                  remove: () => removeLanaiMonsterGroup(maps, g.row),
+                  next: lanaiGroupHref(content.index, Math.min(g.row, t.rows - 2)),
                 }
               : undefined
           }

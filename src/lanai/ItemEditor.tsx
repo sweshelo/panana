@@ -4,6 +4,8 @@ import type { LanaiSession } from './session';
 import type { LanaiItem } from './items';
 import { lanaiBattleActions, usesItemInfo } from './battleActions';
 import { u32 } from '../util/bytes';
+import { useAsync } from '../ui/useAsync';
+import { lanaiAddFood, lanaiFoodRow, lanaiFoodTable, lanaiRemoveFood } from './food';
 
 export function LanaiItemFields({ session, item }: { session: LanaiSession; item: LanaiItem }): ReactNode {
   const core = session.need('ItemDataCore');
@@ -51,6 +53,7 @@ export function LanaiItemFields({ session, item }: { session: LanaiSession; item
         {number('☆', 0x33, 1, 15)}
         {number('所持上限', 0x34, 1)}
       </div>
+      <LanaiFoodToggle session={session} item={item} />
       {use && row > 0 && (
         <label className="model-line">
           使うと{' '}
@@ -77,5 +80,31 @@ export function LanaiItemFields({ session, item }: { session: LanaiSession; item
         </label>
       )}
     </div>
+  );
+}
+
+/** Whether the item is a food of ふれあい (a FoodData row with its ID; naauao lanai/items.md, src/lanai/food.ts). */
+function LanaiFoodToggle({ session, item }: { session: LanaiSession; item: LanaiItem }): ReactNode {
+  const food = useAsync(() => lanaiFoodTable(session), [session]);
+  if (!food || food instanceof Error) return null;
+  const row = lanaiFoodRow(food, item.id);
+  const added = row >= food.originalRows;
+  return (
+    <label className="model-line" title="電波人間ボックスの「ふれあい」で与える「たべもの」の一覧 (FoodData) に出すか">
+      <input
+        type="checkbox"
+        checked={row >= 0}
+        disabled={row >= 0 && !added}
+        className={added ? 'edited' : ''}
+        onChange={(e) => {
+          if (e.target.checked) lanaiAddFood(session, food, item);
+          else lanaiRemoveFood(food, item);
+          session.edited();
+        }}
+      />{' '}
+      ふれあいのたべもの
+      {row < 0 && <span className="muted small"> (一覧に出ない。持っていても見えません)</span>}
+      {added && <span className="muted small"> (追加した行。同じ種類の近い品の行を写しています)</span>}
+    </label>
   );
 }

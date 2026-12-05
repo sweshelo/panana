@@ -15,11 +15,12 @@
 // - Section 5 kinds 3 (heal) / 9 / 10 without EventObject +0x5A take MapObject rows 0x3F (gimk_04_heal_1) / 0x72 / 0x75.
 // These defaults were checked in the code (Update v17408).
 // - MapObject keeps RPG3's mapObject numbering in its row IDs (0x80000034〜39 are the chests gimk_05_trebox_*,
-//   0x80000001 / 2 the stairs, 0x80000004 / 5 the doors), so the defaults of a record without a model are RPG3's.
+//   0x80000001 / 2 the stairs, 0x80000004 / 5 the doors), but the stairs and the wall door without a model take the
+//   map's MapResource +0x28 / +0x2C / +0x24 (each tileset its own models; LanaiMaps.exitModels).
 // The facings are 1 / 2 / 4 / 8 masks (§3.2) read as RPG3's directions 0..3 (maps.ts lanaiRecFacing).
 import { LANAI_ROT_CODEC } from '../game/sections';
 import { f32, u16, u32 } from '../util/bytes';
-import type { LanaiPartRef } from './maps';
+import type { LanaiExitModels, LanaiPartRef } from './maps';
 import { ROW_ID, type LanaiTable } from './table';
 
 /** What a record's model is: a MapObject row (number) of the master, a MonsterDesign row, or an effect (EffectData row). */
@@ -43,7 +44,7 @@ export interface LanaiRecordLook {
   angle: number;
   /** MapChara row of a character (section 5 kinds 0〜2). */
   chara?: number;
-  /** Moved by this much from the record's position (world units, +x east, +z south; the indoor stairs). */
+  /** Moved by this much from the record's position (world units, +x east, +z south). */
   offset?: [number, number];
 }
 
@@ -115,10 +116,8 @@ export const LANAI_EFFECT_REPAIR_POINT = 0x27;
 export const LANAI_UP_STAIRS = 5;
 export const LANAI_DOWN_STAIRS = 6;
 export const LANAI_WALL_DOOR = 100;
-/** Stairs and the default wall door (RPG3's mapObject 1 / 2 / 5). */
-const STAIRS_UP_ID = 1,
-  STAIRS_DOWN_ID = 2,
-  WALL_DOOR_ID = 5;
+/** The wall door shown when the map's resource is not known (RPG3's mapObject 5; the game reads MapResource +0x24). */
+const WALL_DOOR_ID = 5;
 
 /**
  * The MapObject row (a row number) of a floor gimmick (section 1) by its kind (+0x0D): FUN_0021C534 @0x21C588〜0x21C5B0
@@ -215,17 +214,6 @@ const HALF = Math.PI / 2;
 const QUARTER = [Math.PI, HALF, 0, -HALF];
 /** Exits: c = direction + 1 → 1: 0°, 2: −90°, 3: 180°, 4: +90° (RPG3's FUN_00225B64). */
 const exitAngle = (dir: number): number => [0, -HALF, Math.PI, HALF][dir] ?? 0;
-/** The way an exit faces (x, z): 0 north, 1 east, 2 south, 3 west (RPG3's FUN_00225C98). */
-const exitStep = (dir: number): [number, number] =>
-  (
-    [
-      [0, -1],
-      [1, 0],
-      [0, 1],
-      [-1, 0],
-    ] as [number, number][]
-  )[dir] ?? [0, -1];
-
 /** The direction (0..3) of a facing byte; bytes that are none of the masks take 0, as RPG3's directions past 3. */
 const dirOf = (byte: number): number => Math.max(0, LANAI_ROT_CODEC.decode(byte));
 
@@ -358,8 +346,38 @@ export const LANAI_EFFECT_NAMES: Record<number, string> = {
 export interface LanaiLookContext extends LanaiCharaContext {
   /** The EventObject table of the map's group. */
   events: LanaiTable | undefined;
-  /** The map has indoor tiles (chests take the indoor models, stairs turn by their direction). */
+  /** The map has indoor tiles (chests take the indoor models; the stairs' fallback rows when exitModels is not known). */
   indoor: boolean;
+  /**
+   * The exits' models of the map's resource (LanaiMaps.exitModels): the wall door's and the stairs' when their
+   * EventObject +0x5A is 0. Undefined when it is not known (then the game's fallbacks are shown).
+   */
+  exitModels?: LanaiExitModels;
+}
+
+/**
+ * The MapObject row the game builds a wall door (exit kind 100) of: EventObject +0x5A, else MapResource +0x24, looked up
+ * as FUN_0031C038 does (Update v17408 @0x21BC38〜0x21BC88, then @0x21BD48). -1 when it names no row.
+ */
+function wallDoorRow(mapObject: LanaiTable | undefined, evModel: number, wallDoor: number): number {
+  const look = evModel || wallDoor;
+  return mapObject && look ? mapObject.find(look >>> 0) : -1;
+}
+
+/**
+ * Whether the game finds no model for a wall door (exit kind 100): its EventObject +0x5A is 0 and the map's
+ * MapResource +0x24 is none (or either names a row without a model). The game then keeps a null object and calls it
+ * when the map is loaded (Update v17408: 0x2E1A08 gives 0, 0x4518DC → 0x2EC2F8 calls its vtable: PC = 0), so the
+ * game crashes on entering the map. False when the map's resource is not known.
+ */
+export function lanaiWallDoorMissing(raw: Uint8Array, ctx: LanaiLookContext): boolean {
+  if (raw[0x15] !== LANAI_WALL_DOOR || !ctx.exitModels) return false;
+  const evRow = u32(raw, 4);
+  const ev = evRow && ctx.events && evRow < ctx.events.rows ? ctx.events.row(evRow) : null;
+  return !lanaiObjectRef(
+    ctx.mapObject,
+    wallDoorRow(ctx.mapObject, ev ? u16(ev, LANAI_EO_MODEL) : 0, ctx.exitModels.wallDoor),
+  );
 }
 
 /** The model of a record and its angle; null = the section places no model. */
@@ -392,26 +410,27 @@ export function lanaiRecordLook(section: number, raw: Uint8Array, ctx: LanaiLook
       if (kind === LANAI_CLEAR_WARP) return { model: { type: 'effect', row: LANAI_EFFECT_CLEAR_WARP }, angle: 0 };
       const dir = dirOf(raw[0x14]!);
       const stairs = kind === LANAI_UP_STAIRS ? 1 : kind === LANAI_DOWN_STAIRS ? 2 : 0;
-      const row =
-        valid(evModel) ||
-        (stairs === 1
-          ? byId(STAIRS_UP_ID)
-          : stairs === 2
-            ? byId(STAIRS_DOWN_ID)
-            : kind === LANAI_WALL_DOOR
-              ? byId(WALL_DOOR_ID)
-              : valid(lanaiExitDefaultRow(kind)));
+      // a wall door takes what the game builds it of (no model = the game has none either: lanaiWallDoorMissing)
+      if (kind === LANAI_WALL_DOOR && ctx.exitModels) {
+        const row = valid(wallDoorRow(mo, evModel, ctx.exitModels.wallDoor));
+        return row ? object(row, exitAngle(dir)) : null;
+      }
+      // stairs (FUN_004334F8 @0x433630〜0x433690): EventObject +0x5A, else MapResource +0x28 (up) / +0x2C (down); without
+      // the resource the rows 1 / 2 (10 / 11 indoors). They turn as the exits that are not doors do, up and down, in
+      // and out of doors, and are not moved along their direction (FUN_0021D744 @0x21D9DC, @0x21D86C; Codex 2026-11-27:
+      // RPG3's tables had the outside down stairs 180° off and the inside ones 90° off and moved by 50)
+      if (stairs) {
+        const res = ctx.exitModels && (stairs === 1 ? ctx.exitModels.upStairs : ctx.exitModels.downStairs);
+        const row =
+          valid(evModel) ||
+          (ctx.exitModels
+            ? valid(res ? (mo?.find(res >>> 0) ?? -1) : -1)
+            : valid(stairs === 1 ? (ctx.indoor ? 10 : 1) : ctx.indoor ? 11 : 2));
+        return row ? object(row, exitAngle(dir) + Math.PI) : null;
+      }
+      const row = valid(evModel) || (kind === LANAI_WALL_DOOR ? byId(WALL_DOOR_ID) : valid(lanaiExitDefaultRow(kind)));
       if (!row) return null;
       if (kind === LANAI_WALL_DOOR) return object(row, exitAngle(dir));
-      // stairs (FUN_00365294 of RPG3): inside ±90° from the direction and 50 towards it, outside by a table. RPG FREE!
-      // turns the outside ones 90° counterclockwise from RPG3's table (seen in the game by the user, 2026-11-14: the
-      // preview had them 90° clockwise)
-      if (stairs) {
-        if (!ctx.indoor)
-          return object(row, (stairs === 1 ? [HALF, 0, 3 * HALF, Math.PI] : [3 * HALF, Math.PI, HALF, 0])[dir]! + HALF);
-        const [x, z] = exitStep(dir);
-        return { ...object(row, exitAngle(dir) + (stairs === 1 ? -HALF : HALF)), offset: [x * 50, z * 50] };
-      }
       // doors, gates and warps stand where the record is: the cell's centre and the record's own offset (+0x0C / +0x10,
       // × 100), which the data's doors use to stand on the edge of their cell (± 1.0, 1.46 for gimk_03_gate_10). The
       // code adds nothing towards the direction (FUN_0021D744 @0x21D86C; only kinds 0x13 / 0x44 are moved along it).

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GridPicker } from '../ui/GridPicker';
 import { RowStrings, tableKey } from './MessagePage';
 import { imageUrl } from '../ui/ScreenMap';
@@ -10,6 +10,7 @@ import { hex8 } from '../util/bytes';
 import { LanaiConditionEditor } from './ConditionEditor';
 import {
   CRO_HOOK_START_EVENT,
+  LANAI_TRIES_UNLIMITED,
   lanaiContents,
   type ContentArchive,
   type LanaiContent,
@@ -22,6 +23,7 @@ import { useLanaiRevision } from './MonsterEditor';
 import type { LanaiSession } from './session';
 import { LanaiStageThumbnail, uploadedStageThumbnail } from './StageThumbnail';
 import { addLanaiEmptyStage } from './emptyStage';
+import { lanaiBattleUses } from './groupRemove';
 import {
   cloneLanaiContent,
   editLanaiStage,
@@ -111,6 +113,9 @@ export function LanaiStageEditor({
   const [order, setOrder] = useState(stage.order),
     [stamina, setStamina] = useState(stage.stamina),
     [recommendedLevel, setRecommendedLevel] = useState(stage.recommendedLevel),
+    [boost, setBoost] = useState(stage.boost),
+    [tries, setTries] = useState(stage.tries),
+    [battles, setBattles] = useState<string[] | null>(null),
     [thumbnail, setThumbnail] = useState('');
   const thumbnails = lanaiContents(session).flatMap((c) =>
     c.stages.map((st) => ({
@@ -131,6 +136,16 @@ export function LanaiStageEditor({
   const [hidden, setHidden] = useState(stage.hidden);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    lanaiMaps(session, content).then(
+      (maps) => live && setBattles(lanaiBattleUses(maps)),
+      () => live && setBattles([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [session, content]);
   return (
     <Dialog title="ステージを編集" className="stage-editor" onClose={onClose}>
       <label className="field">
@@ -158,6 +173,51 @@ export function LanaiStageEditor({
           onChange={(e) => setRecommendedLevel(Number(e.target.value))}
         />
       </label>
+      <label className="field">
+        <span>挑戦できる回数</span>
+        <span>
+          <select
+            aria-label="挑戦できる回数の制限"
+            value={tries === LANAI_TRIES_UNLIMITED ? 'none' : 'limit'}
+            onChange={(e) => setTries(e.target.value === 'none' ? LANAI_TRIES_UNLIMITED : 3)}
+          >
+            <option value="none">制限なし (回数を表示しない)</option>
+            <option value="limit">回数を決める</option>
+          </select>{' '}
+          {tries !== LANAI_TRIES_UNLIMITED && (
+            <input
+              type="number"
+              aria-label="挑戦できる回数"
+              min={1}
+              max={100}
+              value={tries}
+              onChange={(e) => setTries(Number(e.target.value))}
+            />
+          )}
+        </span>
+      </label>
+      <p className="small muted">
+        ステージ選択に「あと N 回」と出て、挑戦するたびに 1 減り、0 回になると一覧から消えます (MapStage +0x3E。0x65 =
+        制限なし)。セーブに残った回数は、ステージ一覧が作られるときにこの値で書かれます。
+        {stage.tries !== LANAI_TRIES_UNLIMITED && (stage.tries < 1 || stage.tries > 100)
+          ? ` 今の値は ${stage.tries} です (ROM のイベントステージと同じで、カスタムタブでは「あと 0 回」と出ます)。`
+          : ''}
+      </p>
+      <label className="field">
+        <span>ブーストの確認</span>
+        <span>
+          <input type="checkbox" checked={boost} onChange={(e) => setBoost(e.target.checked)} />{' '}
+          ブーストを持っているとき、挑戦の前に使うかを聞く (MapStage +0x08 bit 0)
+        </span>
+      </label>
+      <p className="small muted">
+        {battles === null
+          ? '戦闘を探しています…'
+          : battles.length
+            ? `このステージの戦闘: ${battles.slice(0, 4).join('・')}${battles.length > 4 ? ` ほか ${battles.length - 4} 件` : ''}`
+            : 'このステージには戦闘が見つかりません (マップの敵・ボス戦・宝箱の戦闘・スクリプトの EncountBoss)。'}
+        {battles && !battles.length && boost ? ' 戦闘のないステージでは、聞かないようにするのがゲームと同じです。' : ''}
+      </p>
       <h3>サムネイル</h3>
       <button
         className="stage-thumbnail-trigger"
@@ -338,6 +398,8 @@ export function LanaiStageEditor({
               order,
               stamina,
               recommendedLevel,
+              boost,
+              ...(tries === stage.tries ? {} : { tries }),
               visible,
               hidden,
               ...(upload

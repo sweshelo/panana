@@ -12,6 +12,7 @@ import {
   groupCodeProblem,
   groupMaps,
   mapNameProblem,
+  mapRemoveProblem,
   nextStateSlot,
   ownsName,
   recodeLanaiGroup,
@@ -27,6 +28,20 @@ import {
   type LanaiNewMapSpec,
 } from './mapadd';
 import { lanaiFloorLabel, type LanaiMapInfo, type LanaiMaps } from './maps';
+import { lanaiArrivals } from './mapLinks';
+
+/** The question before a map is taken out: what leads to it from the other maps, what stays of it. */
+export function lanaiRemoveMapQuestion(maps: LanaiMaps, info: LanaiMapInfo): string {
+  const from = lanaiArrivals(maps, info.hash).filter((p) => p.map !== info.name);
+  const lines = [`マップ ${info.name} を消しますか?`];
+  if (!info.added) lines.push('ROM から読んだマップです。消すとマップ表から行がなくなります (区画の編集も捨てます)。');
+  if (from.length)
+    lines.push(
+      `ほかのマップの ${from.length} 件の出入口・範囲がこのマップへ向かっています (${[...new Set(from.map((p) => p.map))].join(', ')})。行き先を直さないと、ゲームでそこを通れなくなります。`,
+    );
+  lines.push('この操作は元に戻せません。');
+  return lines.join('\n\n');
+}
 
 const groupLabel = (maps: LanaiMaps, g: number): string =>
   `${maps.groupName(g) || `MapGroup ${g}`}  (MapGroup ${g}${groupCode(maps, g) ? `・${groupCode(maps, g)}` : ''})`;
@@ -430,10 +445,12 @@ export function LanaiNamesDialog({
         >
           マップのコードを変える
         </button>{' '}
-        {current.added && (
+        {!current.world && (
           <button
+            disabled={!!mapRemoveProblem(maps, current)}
+            title={mapRemoveProblem(maps, current) || undefined}
             onClick={() => {
-              if (confirm(`追加したマップ ${current.name} を消しますか?`))
+              if (confirm(lanaiRemoveMapQuestion(maps, current)))
                 run(() => {
                   removeLanaiMap(maps, current);
                   onRemoved();

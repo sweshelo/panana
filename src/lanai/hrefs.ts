@@ -21,6 +21,17 @@ export const lanaiShopHref = (content: number, shop?: number): string =>
 export const lanaiShopSharedHref = (counter?: number): string =>
   `#/shops/shared${counter === undefined ? '' : `.${counter}`}`;
 
+/** A row of a table of Denpa people in their editor (#/denpa/<archive>.<file without .bin>.<row>; denpaSources.ts). */
+export const lanaiDenpaHref = (key: string, row = 0): string => `#/denpa/${key}.${row}`;
+/** A Denpa person of the maps (DenpaCustom row). */
+export const lanaiDenpaCustomHref = (row: number): string => lanaiDenpaHref('2135000A.DenpaCustom', row);
+/** A candidate of the イベントキャッチ pool lotRareDenpa_Limited_<season> in the editor. */
+export const lanaiCatchPoolHref = (season: number, row = 0): string =>
+  lanaiDenpaHref(`1AC10000.lotRareDenpa_Limited_${season}`, row);
+/** A イベントキャッチ pool on the event page (when it opens; #/events/catch.<season>[.<row>]). */
+export const lanaiEventPoolHref = (season: number, row?: number): string =>
+  `#/events/catch.${season}${row === undefined ? '' : `.${row}`}`;
+
 /** A row of the sound book (#/sounds/<SoundData row>). */
 export const lanaiSoundHref = (row: number): string => `#/sounds/${row}`;
 

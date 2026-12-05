@@ -38,8 +38,8 @@ const web = (await files(dist))
   .map((p) => relative(dist, p).replaceAll('\\', '/'))
   .filter((p) => p !== 'wrangler.json' && !p.startsWith('.'));
 const baseline = join(root, 'server', 'assets', 'master-baseline.json');
-const patch = join(root, 'server', 'assets', 'lanai-cs.ips');
-const patchInfo = join(root, 'server', 'assets', 'lanai-cs.json');
+const patch = join(root, 'server', 'assets', 'uwapo.3gx');
+const patchInfo = join(root, 'server', 'assets', 'uwapo.json');
 const rel = (p: string): string => `../${relative(root, p).replaceAll('\\', '/')}`;
 
 const entry = join(root, 'server', '.exe-entry.gen.ts');

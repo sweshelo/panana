@@ -288,6 +288,7 @@ h3 {
 .shell[data-page='groups'] .page-groups,
 .shell[data-page='actions'] .page-actions,
 .shell[data-page='events'] .page-events,
+.shell[data-page='denpa'] .page-denpa,
 .shell[data-page='messages'] .page-messages,
 .shell[data-page='shops'] .page-shops,
 .shell[data-page='world'] .page-world,
@@ -3660,4 +3661,81 @@ dialog.stage-editor > .picker-head h2 {
 .stage-source-samples > select {
   max-width: 100%;
   margin-bottom: 4px;
+}
+
+/* the Denpa editor (lanai/DenpaEditor.tsx) */
+.color-swatch {
+  border: 1px solid var(--border, #444);
+  box-sizing: border-box;
+}
+.color-swatch.color-none {
+  background: repeating-linear-gradient(45deg, #2a2d33 0 4px, #1a1c20 4px 8px);
+}
+.color-swatch.color-rare {
+  background: conic-gradient(#ff8a8a, #ffe08a, #8affa0, #8ad8ff, #c08aff, #ff8a8a);
+}
+.denpa-pick {
+  display: inline-flex;
+  max-width: 260px;
+  margin: 1px 2px 1px 0;
+  vertical-align: middle;
+}
+.denpa-pick.edited {
+  outline: 1px solid var(--accent, #e0b84a);
+}
+.denpa-unused {
+  opacity: 0.45;
+}
+.denpa-face {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 4px 0;
+}
+.denpa-equip .loot-row {
+  grid-template-columns: 40px 1fr 64px 40px 28px;
+  max-width: 560px;
+}
+.denpa-equip .loot-row.no-chance {
+  grid-template-columns: 40px 1fr 28px;
+}
+.denpa-equip .loot-item.edited {
+  outline: 1px solid var(--accent, #e0b84a);
+}
+.denpa-target {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: end;
+}
+.denpa-target select {
+  max-width: 100%;
+}
+.denpa-target input[type='number'] {
+  width: 64px;
+}
+.denpa-image {
+  background: transparent;
+}
+.denpa-image img {
+  object-fit: contain;
+  image-rendering: auto;
+}
+.denpa-steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+.denpa-steps > span {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 10px;
+  padding: 1px;
+  border-radius: 4px;
+}
+.denpa-steps > span.current {
+  outline: 1px solid var(--accent);
 }

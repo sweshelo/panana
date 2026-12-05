@@ -19,9 +19,11 @@ import { lanaiMapHref } from './MapPage';
 import { lanaiMaps, type LanaiMaps } from './maps';
 import { useLanaiRevision } from './MonsterEditor';
 import { lanaiItemIcon, LanaiItemPicker } from './pickers';
+import { lanaiCharaIssues, lanaiShopLookIssues, lanaiShopLookProblem } from './actionCharas';
 import type { LanaiSession } from './session';
 import {
   LANAI_SHARED_COUNTERS,
+  LANAI_SHOP_CLERK_LOOK,
   LANAI_SHOP_ARG,
   LANAI_SHOP_SAVE_SHOPS,
   LANAI_SHOP_SLOTS,
@@ -30,14 +32,13 @@ import {
   lanaiSharedCounterUses,
   lanaiInSlotPool,
   lanaiSetSlotPool,
+  lanaiShopConditionText,
   lanaiShopItemRow,
   lanaiShops,
   lanaiShopSlotItems,
   lanaiShopSlotKind,
   lanaiSlotKindItems,
   SHOP_COND,
-  SHOP_COND_NUMBER,
-  SHOP_COND_VALUE,
   SHOP_LIMIT,
   SHOP_PRICE,
   SHOP_SHARED_COUNTER,
@@ -77,28 +78,6 @@ const SLOT_KINDS = Object.keys(LANAI_ITEM_KINDS)
   .map(Number)
   .filter((k) => k !== 0x56);
 
-/** A display condition (ShopItem +0x10 / +0x08 / +0x0C), as words. */
-function conditionText(b: Uint8Array): string {
-  const type = b[SHOP_COND]!;
-  const n = u32(b, SHOP_COND_NUMBER);
-  const v = u32(b, SHOP_COND_VALUE);
-  switch (type) {
-    case 0:
-      return '';
-    case 1:
-      return `フラグ ${n} が立っている`;
-    case 2:
-      return `フラグ ${n} が立っていない`;
-    case 3:
-      return `スイッチ ${n} が真 (推定)`;
-    case 4:
-      return `スイッチ ${n} が偽 (推定)`;
-    case 5:
-      return `値 ${n} が ${v}`;
-    default:
-      return `種類 0x${type.toString(16)} (${n}, ${v}) 未解析`;
-  }
-}
 const CLERK_HELP =
   '動作の型 0x80000032 (店の人) と 0x80000033 (範囲に入ると店) の EventObject の行。台詞のあと、引数 2 が名指す店 (このコンテンツの Shop の行番号か行 ID。ない行は行 0) を開きます。マップのページの「動作・報酬」の引数 2 で店を選べます。';
 const ADD_HELP =
@@ -333,7 +312,7 @@ function ShopList({
             {
               head: '陳列の条件',
               className: 'muted small',
-              cell: (r: LanaiShopRow) => <span title={COND_HELP}>{conditionText(r.bytes)}</span>,
+              cell: (r: LanaiShopRow) => <span title={COND_HELP}>{lanaiShopConditionText(r.bytes)}</span>,
             },
           ]
         : []),
@@ -522,6 +501,7 @@ function ShopList({
           clerks={clerks && clerks.filter((c) => c.shop === s.id)}
           content={content}
           multi={shops.shops.length > 1}
+          shops={shops}
         />
       )}
       footer={(s) => {
@@ -560,12 +540,14 @@ function Clerks({
   clerks,
   content,
   multi,
+  shops,
 }: {
   session: LanaiSession;
   maps: LanaiMaps | Error | undefined;
   clerks: ReturnType<typeof lanaiClerks> | null;
   content: LanaiContent;
   multi: boolean;
+  shops: LanaiContentShops;
 }): ReactNode {
   const head = (
     <h3 className="with-info">
@@ -599,6 +581,8 @@ function Clerks({
         </p>
       </>
     );
+  const issues = lanaiCharaIssues(maps);
+  const looks = lanaiShopLookIssues(maps, shops);
   return (
     <>
       {head}
@@ -645,6 +629,29 @@ function Clerks({
                   ) : (
                     <span className="muted">置いているマップなし</span>
                   )}
+                  {issues
+                    .filter((i) => i.group === c.group && i.event === c.event && i.action === c.action)
+                    .map((i) => (
+                      <div key={`${i.map}:${i.index}`} className="warn small">
+                        {`${i.map} (区画 8 #${i.index}): 店の人のキャラ (引数 ${i.arg + 1}) — ${i.problem}`}
+                      </div>
+                    ))}
+                  {looks
+                    .filter((i) => i.group === c.group && i.event === c.event && i.action === c.action)
+                    .map((i) => (
+                      <div key={`look:${i.shop}`} className="warn small">
+                        {lanaiShopLookProblem(i)}{' '}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            shops.shopTable.setU32(i.shop, LANAI_SHOP_CLERK_LOOK, i.expected);
+                            session.edited();
+                          }}
+                        >
+                          画面の店員を合わせる
+                        </button>
+                      </div>
+                    ))}
                 </td>
               </tr>
             );

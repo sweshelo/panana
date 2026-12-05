@@ -25,7 +25,10 @@ export interface LanaiActionInfo {
   args?: Record<number, string>;
   note?: string;
   /** Arguments picked from a list instead of typed: a MonsterGroup row number of the content, or a content number. */
-  pick?: Record<number, 'monsterGroupRow' | 'content' | 'shop' | 'key' | 'idol' | 'consume' | 'doorSound' | 'byteFlag'>;
+  pick?: Record<
+    number,
+    'monsterGroupRow' | 'content' | 'shop' | 'key' | 'idol' | 'consume' | 'doorSound' | 'byteFlag' | 'chara'
+  >;
   /** Whether a record can be given this type to say lines from data (no script needed). */
   talking?: boolean;
 }
@@ -232,8 +235,8 @@ export const LANAI_ACTIONS: Record<number, LanaiActionInfo> = {
       3: '店の後にフェードして位置を戻す (0 以外で真、推定)',
       4: '店の人のキャラ (区画 5 のイベント番号)',
     },
-    pick: { 1: 'shop' },
-    note: '区画 8 の範囲。入ると引数 5 のキャラが引数 1 の台詞を言い、引数 2 の店を開く (CollisionShopCommon。コンテンツ 97 は 36 店をこれで開く)',
+    pick: { 1: 'shop', 4: 'chara' },
+    note: '区画 8 の範囲。入ると引数 5 のキャラが引数 1 の台詞を言い、引数 2 の店を開く (CollisionShopCommon。コンテンツ 97 は 36 店をこれで開く)。店の画面の店員は Shop +0x0C (MapChara の行) で、引数 5 のキャラの見た目 (EventObject +0x5A) と同じにする (出荷の 45 店すべて。0 では空の電波人間)。キャラがないと台詞のあと止まる',
   },
   0x80000034: {
     name: '崖 (降りる)',
@@ -248,6 +251,7 @@ export const LANAI_ACTIONS: Record<number, LanaiActionInfo> = {
       2: '台詞に差し込む値 (推定)',
       3: 'しゃべるキャラ (区画 5 のイベント番号)',
     },
+    pick: { 3: 'chara' },
     note: '区画 8 の範囲。入ると、引数 4 のキャラ (区画 5 の別のレコード) が振り向いて引数 1 の台詞を言い、元の向きに戻る (CollisionTalkCommonTurn)',
   },
   0x80000036: {
@@ -258,6 +262,7 @@ export const LANAI_ACTIONS: Record<number, LanaiActionInfo> = {
       2: '台詞に差し込む値 (推定)',
       3: 'しゃべるキャラ (区画 5 のイベント番号)',
     },
+    pick: { 3: 'chara' },
     note: '0x35 と同じで、キャラは向きを変えない (CollisionTalkCommon)',
   },
   0x80000037: {

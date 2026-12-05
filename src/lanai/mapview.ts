@@ -7,6 +7,7 @@
 // markers for the others.
 import * as THREE from 'three';
 import { lanaiRange, type LanaiRange, type LanaiRangeShape } from './rangeShape';
+import { LANAI_FACING_VECTOR, lanaiHitBox, type LanaiHitBox } from './hitBox';
 import { AnimatedModel, animationKey } from '../cgfx/player';
 import { lanaiAnimationIds, lanaiAnimationName, lanaiDenpaCustomModel, lanaiDenpaModel } from './animationModels';
 import { scriptRowId, type ScriptWho } from './eventScript';
@@ -27,6 +28,7 @@ import { LANAI_EMPTY_KIND, lanaiRecEventRow, sourceChanged, type LanaiEditState 
 import { lanaiMapLinks, type LanaiMapLink } from './mapLinks';
 import {
   LANAI_EVENT_SECTIONS,
+  LANAI_FACING_OFFSET,
   LANAI_LAYOUTS,
   LANAI_POINT_SECTIONS,
   LANAI_ROT_DIR,
@@ -132,6 +134,8 @@ export class LanaiMapView {
   showModels = true;
   /** Draw the connections of the records in 2D (mapLinks.ts: a button and its door, a warp and where it leads). */
   showLinks = true;
+  /** Draw the boxes of the invisible walls and exits (hitBox.ts: section 8 kinds >= 100, the back door, …). */
+  showHitBoxes = true;
   /**
    * Draw the positions the script writes (move() / SetPos, scriptMoves.ts), which can be dragged: on in the script
    * page's preview (StagePreviewScene), off on the map's page.
@@ -198,6 +202,8 @@ export class LanaiMapView {
   private readonly effectSprites = new Map<number, THREE.SpriteMaterial | null>();
   /** The walls of the ranges (section 8): their hit shape standing on the ground, translucent (rangeShape.ts). */
   private readonly rangeMats = rangeMaterials();
+  /** The boxes of the invisible walls and exits (hitBox.ts), standing on the ground. */
+  private readonly hitMats = rangeMaterials(HIT_COLOR);
   /** Geometries made for the ranges of the last sync (disposed at the next). */
   private rangeGeos: THREE.BufferGeometry[] = [];
   private readonly unsubscribe: () => void;
@@ -617,6 +623,7 @@ export class LanaiMapView {
     }
     if (layers.room) drawRoomCells(g, s, doc);
     const events = this.maps.eventTable(this.info.dungeon);
+    const mapObject = this.maps.session.table('MapObject');
     if (this.showLinks)
       for (const link of lanaiMapLinks(this.maps, this.info, doc))
         if (layers.sections[link.from[0]] && layers.sections[link.to[0]]) drawLink(g, s, link);
@@ -628,6 +635,8 @@ export class LanaiMapView {
           y = py * s;
         const selected = sel.type === 'rec' && sel.section === k && sel.index === i;
         if (k === 8) drawRange(g, s, lanaiRange(r, events), selected);
+        const hit = this.showHitBoxes ? lanaiHitBox(k, r, mapObject, events) : null;
+        if (hit) drawHitBox(g, s, hit, [px, py], selected);
         g.fillStyle = SECTION_COLORS[k]!;
         g.strokeStyle = selected ? '#fff' : 'rgba(0,0,0,0.7)';
         g.lineWidth = selected ? 2.5 : 1;
@@ -656,6 +665,16 @@ export class LanaiMapView {
         else g.arc(x, y, rad, 0, Math.PI * 2);
         g.fill();
         g.stroke();
+        // the way it faces (exits: the way one goes in; hitBox.ts LANAI_FACING_VECTOR)
+        const v = (k === 3 || k === 5) && LANAI_FACING_VECTOR[r.raw[LANAI_FACING_OFFSET[k]!]!];
+        if (v && !(k === 3 && lanaiExitKind(r.raw) === 100)) {
+          g.beginPath();
+          g.moveTo(x, y);
+          g.lineTo(x + v[0] * rad * 1.6, y + v[1] * rad * 1.6);
+          g.strokeStyle = selected ? '#fff' : 'rgba(0,0,0,0.85)';
+          g.lineWidth = selected ? 2.5 : 1.75;
+          g.stroke();
+        }
       });
     }
     if (this.showMoves) this.paintMoves(g, s);
@@ -722,6 +741,7 @@ export class LanaiMapView {
       mapChara: maps.contentTable('MapChara'),
       events: maps.eventTable(this.info.dungeon),
       indoor: isIndoor(this.doc),
+      exitModels: maps.exitModels(this.info, this.doc),
     });
   }
 
@@ -845,11 +865,24 @@ export class LanaiMapView {
     for (const g of this.rangeGeos) g.dispose();
     this.rangeGeos = [];
     const events = this.maps.eventTable(this.info.dungeon);
+    const mapObject = this.maps.session.table('MapObject');
     for (const k of LANAI_POINT_SECTIONS) {
       if (!layers.sections[k]) continue;
       (doc.recs[k] ?? []).forEach((r, i) => {
         const [px, py] = recCellPos(r, LANAI_LAYOUTS[k]!);
         const selected = sel.type === 'rec' && sel.section === k && sel.index === i;
+        // an invisible wall or exit: its box, besides the marker
+        const hit = this.showHitBoxes ? lanaiHitBox(k, r, mapObject, events) : null;
+        if (hit) {
+          const box = rangeWalls({ type: 'rect', x: hit.cx - hit.w / 2, y: hit.cy - hit.h / 2, w: hit.w, h: hit.h });
+          if (box) {
+            const edges = new THREE.EdgesGeometry(box, 30);
+            this.rangeGeos.push(box, edges);
+            const m = selected ? this.hitMats.selected : this.hitMats.normal;
+            this.addRecordVisual(k, r.raw, new THREE.Mesh(box, m.fill));
+            this.addRecordVisual(k, r.raw, new THREE.LineSegments(edges, m.line));
+          }
+        }
         // a range: its walls in place of the marker
         if (k === 8) {
           const wall = rangeWalls(lanaiRange(r, events).shape);
@@ -1273,8 +1306,8 @@ export class LanaiMapView {
 
 /**
  * The tiles as the game's minimap shows them (kahara's "ミニマップ風", editor/minimap.ts): rooms, corridors, walls and
- * entrances from the openings of the tiles (the automatic brush's profile). Maps the profile does not cover (indoor
- * tiles) are drawn as one floor with walls where no tile is next to it.
+ * entrances from the openings of the tiles (the automatic brush's profile, outdoor or indoor). Maps without a profile
+ * (the world map) are drawn as one floor with walls where no tile is next to it.
  */
 function drawLanaiMinimap(g: CanvasRenderingContext2D, s: number, doc: MapDoc, profile: AutoProfile | undefined): void {
   if (profile) {
@@ -1379,6 +1412,42 @@ function drawRange(g: CanvasRenderingContext2D, s: number, range: LanaiRange, se
   g.restore();
 }
 
+/** The colour of the boxes of the invisible walls and exits (hitBox.ts). */
+const HIT_COLOR = '#ff8a3d';
+
+/**
+ * The box of an invisible wall or exit (hitBox.ts), hatched; a back door the game moves along its facing gets a line
+ * from where the record is shown to where the box is.
+ */
+function drawHitBox(
+  g: CanvasRenderingContext2D,
+  s: number,
+  hit: LanaiHitBox,
+  [px, py]: [number, number],
+  selected: boolean,
+): void {
+  const x = (hit.cx - hit.w / 2) * s,
+    y = (hit.cy - hit.h / 2) * s,
+    w = Math.max(1, hit.w * s),
+    h = Math.max(1, hit.h * s);
+  g.save();
+  g.strokeStyle = HIT_COLOR;
+  g.fillStyle = HIT_COLOR;
+  g.globalAlpha = selected ? 0.4 : 0.22;
+  g.fillRect(x, y, w, h);
+  g.globalAlpha = selected ? 1 : 0.85;
+  g.lineWidth = selected ? 2 : 1.25;
+  g.strokeRect(x, y, w, h);
+  if (hit.shift) {
+    g.setLineDash([3, 3]);
+    g.beginPath();
+    g.moveTo(px * s, py * s);
+    g.lineTo(hit.cx * s, hit.cy * s);
+    g.stroke();
+  }
+  g.restore();
+}
+
 /** How large an effect's sprite is (world units; a guess, the particles' sizes are not read). */
 const EFFECT_SPRITE_SIZE = 60;
 
@@ -1437,8 +1506,10 @@ function effectMaterial(tex: PtclTexture): THREE.SpriteMaterial {
 /** How tall the walls of a range stand (world units; a cell is 500, the party about 200). */
 const RANGE_WALL_HEIGHT = 300;
 
-function rangeMaterials(): Record<'normal' | 'selected', { fill: THREE.Material; line: THREE.LineBasicMaterial }> {
-  const color = new THREE.Color(SECTION_COLORS[8]!);
+function rangeMaterials(
+  hex = SECTION_COLORS[8]!,
+): Record<'normal' | 'selected', { fill: THREE.Material; line: THREE.LineBasicMaterial }> {
+  const color = new THREE.Color(hex);
   const make = (opacity: number, lineOpacity: number) => ({
     fill: new THREE.MeshBasicMaterial({
       color,

@@ -495,7 +495,11 @@ export function LanaiStageScriptEditor({
                       setDoc(
                         e.target.value === 'none'
                           ? docUnbound(doc, off)
-                          : docBound(doc, { ...off, fn: e.target.value.slice(3) }),
+                          : docBound(doc, {
+                              ...off,
+                              ...(cur?.stand ? { stand: true } : {}),
+                              fn: e.target.value.slice(3),
+                            }),
                       )
                     }
                   >
@@ -508,13 +512,33 @@ export function LanaiStageScriptEditor({
                     ))}
                   </select>
                 </label>
+                {cur && opening && (
+                  <label className="field">
+                    <span>始め方</span>
+                    <select
+                      aria-label={`MapGroup ${g} の始め方`}
+                      value={cur.stand ? 'stand' : 'walk'}
+                      onChange={(e) => {
+                        const { stand: _, ...rest } = cur;
+                        setDoc(docBound(doc, e.target.value === 'stand' ? { ...rest, stand: true } : rest));
+                      }}
+                    >
+                      <option value="walk">
+                        {opening.gate ? '門の外から歩いて入る' : 'ステージ名を出す (開始地点に門がない)'}
+                      </option>
+                      <option value="stand">その場に立って始める (開始地点で明るくなり、ステージ名を出す)</option>
+                    </select>
+                  </label>
+                )}
                 <p className="muted small">
                   {!opening
                     ? 'このグループには最初のマップがありません'
-                    : opening.gate
-                      ? `${opening.mapName} の開始地点 (${opening.gate.x}, ${opening.gate.z}) の外から歩いて入り、ステージ名を出し${opening.gate.door ? `、門 (イベント ${opening.gate.door}) が閉まります` : 'ます'}。`
-                      : `${opening.mapName} で画面を明るくしてステージ名を出します。`}
-                  {opening?.note ? ` ${opening.note}` : ''}
+                    : cur?.stand
+                      ? `${opening.mapName} の開始地点 (出入口) に立ったまま画面を明るくして、ステージ名を出します。`
+                      : opening.gate
+                        ? `${opening.mapName} の開始地点 (${opening.gate.x}, ${opening.gate.z}) の外から歩いて入り、ステージ名を出し${opening.gate.door ? `、門 (イベント ${opening.gate.door}) が閉まります` : 'ます'}。`
+                        : `${opening.mapName} で画面を明るくしてステージ名を出します。`}
+                  {opening?.note && !cur?.stand ? ` ${opening.note}` : ''}
                 </p>
               </div>
             );

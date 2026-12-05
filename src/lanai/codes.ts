@@ -341,8 +341,41 @@ export function conditionLabel(c: RewardCondition): string | null {
   if (c.kind === 0x39 && WEEKDAYS[c.b]) return `${WEEKDAYS[c.b]}曜日 (${raw})`;
   if (c.kind === 0x3a) return `毎月 ${c.b} 日 (推定; ${raw})`;
   if (c.kind === 0x2a) return `ジュエルの購入 ${c.b} 個以上 (推定; ${raw})`;
+  // the date ranges and the timed features (naauao lanai/events.md §4, §1)
+  const period = periodLabel(c);
+  if (period) return `${period} (${raw})`;
   return `${raw} (未解析)`;
 }
+
+const md = (n: number): string => `${Math.floor(n / 100)}/${n % 100}`;
+
+/** The date-range conditions (FUN_002FCD38, events.md §4) and the timed feature (0x16, §1), or null. */
+function periodLabel(c: RewardCondition): string | null {
+  const { a, b } = c;
+  switch (c.kind) {
+    case 0x16:
+      return `機能 0x${a.toString(16).toUpperCase()} の公開期間中 (セーブのキー 0x17 / 0x18)`;
+    case 0x42:
+      return `${md(a)}〜${md(b)}${a > b ? ' (年をまたぐ)' : ''}`;
+    case 0x57:
+      return a >>> 31
+        ? `年・月・週の指定 0x${a.toString(16).toUpperCase()} の水曜から ${b} 日`
+        : `${Math.floor(a / 100)} 月第 ${a % 100} 水曜から ${b} 日`;
+    case 0x5e:
+      return (b | 0) >= 0 ? `${md(a)} から ${b} 日後まで` : `${md(a)} の ${-(b | 0)} 日前から ${md(a)} まで`;
+    case 0x61:
+      return b === 0x301
+        ? `${md(a)} 以後の最初の水曜の 7 日前からその水曜まで`
+        : `${md(a)} を基準に曜日を探す期間 (b = 0x${b.toString(16).toUpperCase()})`;
+    case 0x70:
+      return `${md(Math.floor(a / 10000))}〜${md(a % 10000)}${b ? ` (曜日の補正 ${b})` : ''}`;
+    default:
+      return null;
+  }
+}
+
+/** Reward kinds that open a feature (its number in the value) for a while: start and length in save keys 0x17 / 0x18. */
+export const TIMED_FEATURE_REWARDS = new Set([0x13, 0x1e, 0x21, 0x25]);
 
 /** Reward kinds that do nothing (FUN_003023E0). */
 export const NOOP_REWARDS = new Set([
@@ -374,9 +407,13 @@ export function rewardLabel(session: LanaiSession, r: RewardRow): string {
       return `FlagData キー 0x53 のビット [${hx(v)}] に書く (数 ${n})`;
     case 0x17:
       return `電波人間 ${hex8(v)} (推定)`;
+    case 0x1c:
+      return `配信の版の行: 機能 ${hx(v)}, 引数 ${r.args.map(hx).join(', ')} (0x88 なら +0x44 がイベントキャッチの候補表のハッシュ)`;
     case 0x1b:
       return `期間つきのステージの公開 (推定): 値 ${hx(v & 0xffff)}, 数 ${n}, 引数 ${r.args[0]}, ${hx(r.args[1] + r.args[2] * 0x100000000)}`;
     default:
+      if (TIMED_FEATURE_REWARDS.has(r.reward))
+        return `機能 ${hx(v)} を期間つきで公開 (報酬 ${hx(r.reward)}: 数 ${n}, 引数 ${r.args.join(', ')} が期間の指定)`;
       if (NOOP_REWARDS.has(r.reward)) return `何もしない (種類 ${hx(r.reward)})`;
       return `種類 ${hx(r.reward)} (未解析): 値 ${hx(v)}, 数 ${n}${r.args.some(Boolean) ? `, 引数 ${r.args.map(hx).join(', ')}` : ''}`;
   }
