@@ -96,7 +96,7 @@ if (import.meta.main) {
       return (await file.exists()) ? file : null;
     },
     baselinePath: await existing(join(assetsDir, 'master-baseline.json')),
-    patchPath: await existing(join(assetsDir, 'lanai-cs.3gx')),
-    patchInfoPath: await existing(join(assetsDir, 'lanai-cs.json')),
+    patchPath: await existing(join(assetsDir, 'uwapo.3gx')),
+    patchInfoPath: await existing(join(assetsDir, 'uwapo.json')),
   });
 }

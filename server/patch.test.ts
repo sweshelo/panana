@@ -64,7 +64,7 @@ describe('the game patch', () => {
     const { lan, request } = await distributing({ patch: PLUGIN, patchInfo: INFO });
     const bin = new Uint8Array(await (await lan('/api/patch.bin')).arrayBuffer());
     expect(new DataView(bin.buffer).getUint32(4, true)).toBe(fnv1a32(PLUGIN));
-    const ips = await lan('/api/patch/lanai-cs.3gx');
+    const ips = await lan('/api/patch/uwapo.3gx');
     expect(ips.status).toBe(200);
     expect(ips.headers.get('content-disposition')).toBeNull();
     expect(new Uint8Array(await ips.arrayBuffer())).toEqual(PLUGIN);
@@ -72,14 +72,14 @@ describe('the game patch', () => {
     const status = await (await request('/api/local/status')).json();
     expect(status).toMatchObject({ patch: true, patchBuildId: '3dd3168a', patchError: null });
     const download = await request('/api/local/patch');
-    expect(download.headers.get('content-disposition')).toContain('lanai-cs.3gx');
+    expect(download.headers.get('content-disposition')).toContain('uwapo.3gx');
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(PLUGIN);
   });
 
   test('without a known version the game is told nothing; the editor still offers the patch', async () => {
     const { lan, request } = await distributing({ patch: PLUGIN, patchInfo: { ...INFO, sha256: '0'.repeat(64) } });
     expect((await lan('/api/patch.bin')).status).toBe(404);
-    expect((await lan('/api/patch/lanai-cs.3gx')).status).toBe(404);
+    expect((await lan('/api/patch/uwapo.3gx')).status).toBe(404);
     expect((await request('/api/local/patch')).status).toBe(200);
     const status = await (await request('/api/local/status')).json();
     expect(status).toMatchObject({ patch: true, patchBuildId: null });
@@ -97,7 +97,7 @@ describe('the game patch', () => {
 
   test('the distribution paths', () => {
     expect(isDistributionPath('/api/patch.bin')).toBe(true);
-    expect(isDistributionPath('/api/patch/lanai-cs.3gx')).toBe(true);
+    expect(isDistributionPath('/api/patch/uwapo.3gx')).toBe(true);
     expect(isDistributionPath('/api/patch/code.ips')).toBe(false);
     expect(isDistributionPath('/api/patch')).toBe(false);
     expect(isDistributionPath('/api/local/patch')).toBe(false);

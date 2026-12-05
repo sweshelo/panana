@@ -114,20 +114,20 @@ function PatchSection({ status }: { status: LocalStatus }): ReactNode {
       {status.patch ? (
         <>
           <p>
-            <a className="button" href="/api/local/patch" download="lanai-cs.3gx">
-              lanai-cs.3gx をダウンロード
+            <a className="button" href="/api/local/patch" download="uwapo.3gx">
+              uwapo.3gx をダウンロード
             </a>
           </p>
           <p className="muted small">
             カスタムステージを読み込むための 3GX プラグインです (Update v17408 用)。3DS は SD の
-            <code> luma/plugins/0004000000125D00/lanai-cs.3gx</code> に置き、Rosalina メニューで Plugin loader
+            <code> luma/plugins/0004000000125D00/uwapo.3gx</code> に置き、Rosalina メニューで Plugin loader
             を有効にします。Azahar は sdmc フォルダの同じ場所に置き、設定でプラグインローダーを有効にします。
             サーバのアドレスはゲームの「せってい」で入力するので、 プラグインは PC が変わっても同じものを使えます。
           </p>
           {status.patchBuildId ? (
             <p className="muted small">
               版: <code>{status.patchBuildId}</code>。配信中は、ゲームの「カスタム」がこの版と比べ、違えば SD の
-              lanai-cs.3gx を書き換えてゲームを再起動します。
+              uwapo.3gx を書き換えてゲームを再起動します。
             </p>
           ) : (
             <p className="error small">

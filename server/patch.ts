@@ -1,17 +1,17 @@
-// The game's 3GX plugin (lanai-cs.3gx with the custom stages) and its version, as the game asks for them to update
+// The game's 3GX plugin (uwapo.3gx with the custom stages) and its version, as the game asks for them to update
 // itself.
 //
-// lanai-custom-stages' `bun run build` writes 3ds/out/lanai-cs.3gx with its build ID baked into the code it writes
-// (lcs_build_id), and lanai-cs.json beside it. Panana bundles the two as server/assets/lanai-cs.3gx and lanai-cs.json:
-//   { "buildId": "b1ede8b3", "source": "lanai-custom-stages 4be8f95", "sha256": "<of lanai-cs.3gx>" }
+// lanai-custom-stages' `bun run build` writes 3ds/out/uwapo.3gx with its build ID baked into the code it writes
+// (lcs_build_id), and uwapo.json beside it. Panana bundles the two as server/assets/uwapo.3gx and uwapo.json:
+//   { "buildId": "b1ede8b3", "source": "lanai-custom-stages 4be8f95", "sha256": "<of uwapo.3gx>" }
 // The sha256 ties the JSON to the plugin: when they disagree the version is unknown and the game is told nothing (it
 // would otherwise keep fetching a plugin that is not the one it was told about).
 //
 // The game reads GET /api/patch.bin (16 bytes, little endian):
 //   +0 "LCSP"  +4 build ID  +8 size of the plugin  +12 FNV-1a (32 bit) of the plugin
 // The build ID sent is the plugin's FNV-1a too (the JSON's buildId only names the build): the running plugin puts the
-// FNV-1a of its own file in the game's build ID, so a change of the plugin alone is offered. When it is not its own, GET /api/patch/lanai-cs.3gx, which it checks against the size and the
-// FNV-1a before writing it over SD:/luma/plugins/0004000000125D00/lanai-cs.3gx.
+// FNV-1a of its own file in the game's build ID, so a change of the plugin alone is offered. When it is not its own, GET /api/patch/uwapo.3gx, which it checks against the size and the
+// FNV-1a before writing it over SD:/luma/plugins/0004000000125D00/uwapo.3gx.
 
 export interface PatchInfo {
   /** The build ID the patch carries, 8 lowercase hex digits. */
@@ -38,10 +38,10 @@ export const sha256Hex = (bytes: Uint8Array): string => new Bun.CryptoHasher('sh
 export function patchInfo(plugin: Uint8Array, json: unknown): { info: PatchInfo } | { error: string } {
   const j = json as { buildId?: unknown; sha256?: unknown; source?: unknown } | null;
   if (!j || typeof j.buildId !== 'string' || !/^[0-9a-f]{8}$/iu.test(j.buildId))
-    return { error: 'lanai-cs.json の buildId は 16 進 8 桁にしてください。' };
+    return { error: 'uwapo.json の buildId は 16 進 8 桁にしてください。' };
   const sha256 = sha256Hex(plugin);
   if (typeof j.sha256 !== 'string' || j.sha256.toLowerCase() !== sha256)
-    return { error: 'lanai-cs.json の sha256 が lanai-cs.3gx と合いません。' };
+    return { error: 'uwapo.json の sha256 が uwapo.3gx と合いません。' };
   return {
     info: {
       buildId: j.buildId.toLowerCase(),
@@ -76,12 +76,12 @@ export async function loadPatch(
   if (!(await file.exists())) return null;
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (!infoPath || !(await Bun.file(infoPath).exists()))
-    return { bytes, info: null, error: 'パッチの版 (lanai-cs.json) が同梱されていません。' };
+    return { bytes, info: null, error: 'パッチの版 (uwapo.json) が同梱されていません。' };
   let json: unknown;
   try {
     json = await Bun.file(infoPath).json();
   } catch {
-    return { bytes, info: null, error: 'lanai-cs.json を読めません。' };
+    return { bytes, info: null, error: 'uwapo.json を読めません。' };
   }
   const r = patchInfo(bytes, json);
   return 'info' in r ? { bytes, info: r.info, error: null } : { bytes, info: null, error: r.error };

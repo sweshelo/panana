@@ -1,6 +1,6 @@
 // Sends the distribution zip (LanaiSession.distributionZip) to a running uwapo server (lanai-custom-stages web/), which
 // publishes it in place of the same stage and writes it into Azahar's SD (web/dev-push.ts, POST /api/dev/push). The
-// game reads the SD's lanai-cs/stages.bin again whenever the stage select opens, so no harbor download is needed.
+// game reads the SD's uwapo/stages.bin again whenever the stage select opens, so no harbor download is needed.
 
 export const UWAPO_URL_KEY = 'lanai/uwapo-url';
 export const UWAPO_DEFAULT_URL = 'http://localhost:8787';
@@ -12,7 +12,7 @@ export interface UwapoPushResult {
   replaced: string[];
   stages: { id: string; name: string; content: number; pushed: boolean }[];
   warnings: string[];
-  /** The SD folder written (…/lanai-cs), or null when the server does not mirror. */
+  /** The SD folder written (…/uwapo), or null when the server does not mirror. */
   mirrored: string | null;
   mirrorError: string | null;
 }

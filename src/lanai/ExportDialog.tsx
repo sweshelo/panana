@@ -154,7 +154,7 @@ function ModZipPanel({
         <p className="small">
           zip を展開して、SD の <code>luma/titles/</code> に <code>{LANAI.titleId}</code> フォルダごと置きます。Luma3DS
           の設定で「Enable game patching」を有効にしてください。コードのパッチは <code>{LANAI.titleId}/code.ips</code>{' '}
-          に入ります。カスタムステージ (lanai-cs) はこの方法では読み込めません。
+          に入ります。カスタムステージ (uwapo) はこの方法では読み込めません。
         </p>
       ) : (
         <p className="small">
@@ -235,9 +235,9 @@ function UwapoPanel({
         </p>
       ) : (
         <p className="small">
-          カスタムステージ用の 3GX プラグイン (lanai-cs.3gx) を入れている場合に使います。Uwapo サーバ
-          (lanai-custom-stages の web/) は自分で起動し、プラグインも Uwapo から入手します。ゲームは SD の{' '}
-          <code>lanai-cs</code> フォルダからステージを読み込みます。コードの MOD は Uwapo では使えません。
+          カスタムステージ用の 3GX プラグイン (uwapo.3gx) を入れている場合に使います。Uwapo サーバ (lanai-custom-stages
+          の web/) は自分で起動し、プラグインも Uwapo から入手します。ゲームは SD の <code>uwapo</code>{' '}
+          フォルダからステージを読み込みます。コードの MOD は Uwapo では使えません。
         </p>
       )}
       <label className="small">
@@ -347,7 +347,7 @@ function Maintenance({
 
 /**
  * Sends the release zip to a uwapo server, which publishes it in place of the same stage and writes it into the SD it
- * mirrors (lanai-cs): reopening the stage select in the game shows it (no harbor download).
+ * mirrors (uwapo): reopening the stage select in the game shows it (no harbor download).
  */
 /** The executable's own distribution: the release ZIP registered in place of the same stage (localServer.ts). */
 function LocalPush({ session, disabled }: { session: LanaiSession; disabled: boolean }): ReactNode {
@@ -436,7 +436,7 @@ function UwapoPush({ session, disabled }: { session: LanaiSession; disabled: boo
         </button>
       </div>
       <p className="muted small">
-        Uwapo は同じステージを入れ替えて公開し、SD の lanai-cs
+        Uwapo は同じステージを入れ替えて公開し、SD の uwapo
         に書き込みます。ゲームではステージ選択を開き直すと反映されます (ステージの中にいるときは島に戻ってから)。
       </p>
       {error && (

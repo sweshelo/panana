@@ -4,7 +4,7 @@
 // - The UI listener (127.0.0.1:<uiPort>) serves the built editor, the management APIs (/api/packages, /api/publish,
 //   /api/stages) and /api/local/* (status, the setting, registering a stage from the editor, the game's patch).
 // - The distribution listener (0.0.0.0:<port>) answers only what the game fetches (/api/stages.bin and the stages'
-//   files, /api/patch.bin and /api/patch/lanai-cs.3gx to update the game's 3GX plugin: server/patch.ts) and /health. It runs while the setting is on; the management APIs never leave the loopback.
+//   files, /api/patch.bin and /api/patch/uwapo.3gx to update the game's 3GX plugin: server/patch.ts) and /health. It runs while the setting is on; the management APIs never leave the loopback.
 import { mkdir } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
@@ -35,9 +35,9 @@ export interface PananaServerOptions {
   uiPort: number;
   /** The ROM's master row hashes (no ROM data) the imported ZIPs are compared with; null: none. */
   baselinePath: string | null;
-  /** The game's 3GX plugin (lanai-cs.3gx with the custom stages), null when not built in. */
+  /** The game's 3GX plugin (uwapo.3gx with the custom stages), null when not built in. */
   patchPath?: string | null;
-  /** The patch's version (lanai-cs.json: build ID and sha256), null when not built in. */
+  /** The patch's version (uwapo.json: build ID and sha256), null when not built in. */
   patchInfoPath?: string | null;
   /** The address the distribution listens on (tests: 127.0.0.1). */
   distributionHostname?: string;
@@ -84,7 +84,7 @@ export const isDistributionPath = (path: string): boolean =>
   path === '/health' ||
   path === '/api/stages.bin' ||
   path === '/api/patch.bin' ||
-  path === '/api/patch/lanai-cs.3gx' ||
+  path === '/api/patch/uwapo.3gx' ||
   /^\/api\/stages\/[0-9A-Fa-f]{8}\/(archive|crr|rows)$/u.test(path);
 
 const validPort = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 65536;
@@ -122,7 +122,7 @@ export async function createPananaServer(options: PananaServerOptions) {
     return new Response(patch.bytes as Uint8Array<ArrayBuffer>, {
       headers: {
         'content-type': 'application/octet-stream',
-        ...(attachment ? { 'content-disposition': 'attachment; filename="lanai-cs.3gx"' } : {}),
+        ...(attachment ? { 'content-disposition': 'attachment; filename="uwapo.3gx"' } : {}),
         'cache-control': 'no-store',
       },
     });
@@ -163,7 +163,7 @@ export async function createPananaServer(options: PananaServerOptions) {
               return new Response('Method not allowed', { status: 405, headers: { allow: 'GET' } });
           } else if (url.pathname === '/api/patch.bin') {
             return patchVersion() ?? new Response('Not found', { status: 404 });
-          } else if (url.pathname === '/api/patch/lanai-cs.3gx') {
+          } else if (url.pathname === '/api/patch/uwapo.3gx') {
             // only with a known version: the game checks the download against /api/patch.bin
             return (patch?.info && patchFile(false)) || new Response('Not found', { status: 404 });
           }
